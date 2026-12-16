@@ -73,14 +73,21 @@ describe('DOM translator & route contracts', () => {
   it('maps critical Maxroll tooltip and skill-panel selectors to the narrowest valid mode', () => {
     const tooltipMap = new Map(TOOLTIP_SELECTOR_RULES.map((r) => [r.selector, r.mode]));
     expect(tooltipMap.get('.poe2-subtitle')).toBe('mod');
+    expect(tooltipMap.get('.poe2-variants-header')).toBe('mod');
     expect(tooltipMap.get('.poe2-lockNotice')).toBe('mod');
     expect(tooltipMap.get('.poe2-itemPopup .poe2-buildPlannerPanel__levelValue')).toBe('mod');
     expect(tooltipMap.get('.poe2-gemPopup .poe2-description')).toBe('description');
     expect(tooltipMap.get('.poe2-passivePopup .poe2-passiveName')).toBe('name');
 
     const inPageMap = new Map(IN_PAGE_SELECTOR_RULES.map((r) => [r.selector, r.mode]));
+    expect(inPageMap.get('[class*="skills-v2_gem__"] > span:last-child')).toBe('name');
     expect(inPageMap.get('[class*="skills-v2_gem__"]')).toBe('name');
     expect(inPageMap.get('[class*="skills-v2_itemType"]')).toBe('mod');
+    expect(inPageMap.get('.poe2-active-skill')).toBe('name');
+    expect(inPageMap.get('.poe2-passive-skill')).toBe('name');
+    expect(inPageMap.get('.poe2-base-item')).toBe('name');
+    expect(inPageMap.get('.poe2-unique-item')).toBe('name');
+    expect(inPageMap.get('.poe2-tag')).toBe('name');
   });
 
   it('strictly restricts active route gating to /poe2 and /poe2/*', () => {

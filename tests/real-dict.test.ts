@@ -175,7 +175,15 @@ describe('Real poe2db.tw/kr/ dictionary end-to-end integration', () => {
     );
     expect(translator.translateSync('Primal Skill', 'mod')).toBe('원시 스킬');
     expect(translator.translateSync('Occult Skill', 'mod')).toBe('오컬트 스킬');
+    expect(translator.translateSync('Sword Skill', 'mod')).toBe('검 스킬');
+    expect(translator.translateSync('Mace Skill', 'mod')).toBe('철퇴 스킬');
+    expect(translator.translateSync('Bow Skill', 'mod')).toBe('활 스킬');
+    expect(translator.translateSync('Dagger & Trap Skill', 'mod')).toBe('단검 및 덫 스킬');
+    expect(translator.translateSync('Shadow Spirit Skill', 'mod')).toBe('쉐도우 정신력 스킬');
+    expect(translator.translateSync('Duelist Spirit Skill', 'mod')).toBe('듀얼리스트 정신력 스킬');
     expect(translator.translateSync('Bonded:', 'mod')).toBe('결속:');
+    expect(translator.translateSync("Buried Blade's", 'name')).toBe('매장된 칼날의');
+    expect(translator.translateSync('Iron Runes', 'name')).toBe('철 룬');
   });
 
   it('translates skill gem, support gem, and Genesis Tree details from synced dictionary', () => {

@@ -34,7 +34,7 @@ const BUILTIN_TERMS: Record<string, string> = {
   druid: '드루이드',
   marauder: '머라우더',
   duelist: '듀얼리스트',
-  shadow: '섀도우',
+  shadow: '쉐도우',
   templar: '템플러',
   occult: '오컬트',
   primal: '원시',
@@ -212,6 +212,11 @@ const BUILTIN_TERMS: Record<string, string> = {
   dagger: '단검',
   claw: '클로',
   flail: '도리깨',
+  sword: '검',
+  axe: '도끼',
+  mace: '철퇴',
+  trap: '덫',
+  unarmed: '비무장',
   jewel: '주얼',
   charm: '호신부',
   'life flask': '생명력 플라스크',
@@ -671,23 +676,40 @@ function buildRules(): readonly FallbackRule[] {
     {
       name: 'prop-class-spirit-skill',
       group: 'general',
-      pattern:
-        /^(Witch|Warrior|Ranger|Sorceress|Mercenary|Monk|Huntress|Druid|Occult|Elemental|Primal)\s+Spirit\s+Skill(?:\s+Level\s+(\d+))?$/i,
+      pattern: /^([A-Za-z &]+?)\s+Spirit\s+Skill(?:\s+Level\s+(\d+))?$/i,
       render: (m, resolve) => {
-        const cls = resolve(m[1] ?? '');
-        if (!cls) return null;
-        return m[2] ? `${cls} 정신력 스킬 레벨 ${m[2]}` : `${cls} 정신력 스킬`;
+        const parts = (m[1] ?? '').split('&').map((p) => p.trim()).filter(Boolean);
+        if (parts.length === 0 || parts.length > 3) return null;
+        const translatedParts: string[] = [];
+        for (const p of parts) {
+          const hit = resolve(p);
+          if (!hit) return null;
+          translatedParts.push(hit);
+        }
+        const label = translatedParts.join(' 및 ');
+        return m[2] ? `${label} 정신력 스킬 레벨 ${m[2]}` : `${label} 정신력 스킬`;
       },
     },
     {
       name: 'prop-class-skill',
       group: 'general',
-      pattern:
-        /^(Witch|Warrior|Ranger|Sorceress|Mercenary|Monk|Huntress|Druid|Occult|Elemental|Primal)\s+Skill(?:\s+Level\s+(\d+))?$/i,
+      pattern: /^([A-Za-z &]+?)\s+Skill(?:\s+Level\s+(\d+))?$/i,
       render: (m, resolve) => {
-        const cls = resolve(m[1] ?? '');
-        if (!cls) return null;
-        return m[2] ? `${cls} 스킬 레벨 ${m[2]}` : `${cls} 스킬`;
+        const raw = (m[1] ?? '').trim();
+        const lower = raw.toLowerCase();
+        if (lower === 'active' || lower === 'item' || lower === 'meta' || lower.endsWith('ascendancy')) {
+          return null;
+        }
+        const parts = raw.split('&').map((p) => p.trim()).filter(Boolean);
+        if (parts.length === 0 || parts.length > 3) return null;
+        const translatedParts: string[] = [];
+        for (const p of parts) {
+          const hit = resolve(p);
+          if (!hit) return null;
+          translatedParts.push(hit);
+        }
+        const label = translatedParts.join(' 및 ');
+        return m[2] ? `${label} 스킬 레벨 ${m[2]}` : `${label} 스킬`;
       },
     },
     {

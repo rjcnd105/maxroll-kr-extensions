@@ -326,10 +326,23 @@ export class Poe2Translator {
   ): string | null {
     const lower = norm.toLowerCase();
 
-    // 1. Exact name lookup
+    // 1. Exact name lookup (with possessive "'s" and plural "s" fallback for inline guide prose)
     const exactName = ownString(this.names?.exact, lower);
     if (exactName !== undefined) {
       return exactName;
+    }
+    if (this.names !== null) {
+      if (lower.endsWith("'s") && lower.length > 4) {
+        const baseKr = ownString(this.names.exact, lower.slice(0, -2));
+        if (baseKr !== undefined) {
+          return `${baseKr}의`;
+        }
+      } else if (lower.endsWith('s') && lower.length > 4) {
+        const singularKr = ownString(this.names.exact, lower.slice(0, -1));
+        if (singularKr !== undefined) {
+          return singularKr;
+        }
+      }
     }
 
     let skeletonResult: { skeleton: string; values: string[] } | null = null;

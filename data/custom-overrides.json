@@ -6,7 +6,8 @@
   },
   "terms": {},
   "exactLines": {
-    "[press alt to inspect]": "[Alt 키를 눌러 자세히 보기]"
+    "[press alt to inspect]": "[Alt 키를 눌러 자세히 보기]",
+    "selected option can be reallocated at any time": "선택한 옵션은 언제든지 재할당할 수 있습니다"
   },
   "templates": {},
   "prefixes": {},
