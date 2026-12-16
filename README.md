@@ -1,12 +1,12 @@
-# Maxroll PoE2 한국어 번역기 (poe2db)
+# Maxroll PoE2 한국어 번역기
 
 [![Sync & Release](https://github.com/rjcnd105/maxroll-kr-extensions/actions/workflows/sync-and-release.yml/badge.svg)](https://github.com/rjcnd105/maxroll-kr-extensions/actions/workflows/sync-and-release.yml)
 [![Latest Release](https://img.shields.io/github/v/release/rjcnd105/maxroll-kr-extensions?include_prereleases&label=release)](https://github.com/rjcnd105/maxroll-kr-extensions/releases/tag/latest)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
-[![PoE2](https://img.shields.io/badge/PoE2-1.0%20poe2db.tw%2Fkr-c9973e)](https://poe2db.tw/kr/)
+[![PoE2](https://img.shields.io/badge/PoE2-1.0%20Korean-c9973e)](https://maxroll.gg/poe2)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-`maxroll.gg/poe2` 빌드 가이드와 플래너에 나오는 Path of Exile 2 아이템, 스킬 젬, 패시브 노드, 속성 툴팁을 `poe2db.tw/kr/` 용어로 실시간 번역하는 Chromium MV3 확장 프로그램입니다. 외부 번역 API나 LLM 호출 없이 로컬 O(1) 스켈레톤 매칭과 정규식 폴백으로 동작하며, 필요한 순간에만 사전을 지연 로딩합니다.
+`maxroll.gg/poe2` 빌드 가이드와 플래너에 나오는 Path of Exile 2 아이템, 스킬·보조 젬, 패시브·아틀라스·제네시스 트리 노드, 속성 툴팁을 공식 한국어 용어로 실시간 번역하는 Chromium MV3 확장 프로그램입니다. 외부 번역 API나 LLM 호출 없이 로컬 O(1) 스켈레톤 매칭과 정규식 폴백으로 동작하며, 필요한 순간에만 사전을 지연 로딩합니다.
 
 ## 스크린샷
 
@@ -32,9 +32,9 @@
 
 - **도메인 엄격 제한**: `content_scripts`와 `web_accessible_resources`를 `https://maxroll.gg/*`로 한정해 Maxroll 외 사이트에서는 아예 로드되지 않습니다. Maxroll 내부라도 `/poe2` 외 경로(`/d4` 등)에서는 `dormant` 상태로 사전 fetch `0`건, 옵저버 `0`개를 유지합니다.
 - **3-청크 지연 로딩 사전**:
-  - `public/dict/names.json` (`377 KB`): 아이템, 고유 아이템, 젬, 패시브 노드, 키워드, 태그(`8,076`개). 화면에 PoE2 항목이 보일 때만 로드합니다.
-  - `public/dict/mods.json` (`375 KB`): 정적 옵션(`893`개), 수치 치환 스켈레톤(`2,407`개), 슬롯 접두어(`32`개). 첫 툴팁이나 스탯 블록이 열릴 때만 로드합니다.
-  - `public/dict/descriptions.json` (`817 KB`): 젬과 키워드의 문장형 설명(`1,929`개). 설명 블록이 실제로 렌더링될 때만 로드합니다.
+  - `public/dict/names.json` (`381 KB`): 아이템, 고유 아이템, 스킬·보조·계보 젬, 패시브·아틀라스·제네시스 트리 노드, 키워드, 태그(`8,140`개). 화면에 PoE2 항목이 보일 때만 로드합니다.
+  - `public/dict/mods.json` (`729 KB`): 정적 옵션(`1,982`개), 수치 치환 스켈레톤(`4,654`개), 슬롯 접두어(`32`개). 첫 툴팁이나 스탯 블록이 열릴 때만 로드합니다.
+  - `public/dict/descriptions.json` (`892 KB`): 젬과 키워드의 문장형 설명(`2,081`개). 설명 블록이 실제로 렌더링될 때만 로드합니다.
 - **패치 대응 O(1) 스켈레톤 + 정규식 폴백**: 숫자와 범위(`(10-15)`, `26`, `1.25`)를 `#`으로 정규화해 상수 시간으로 찾고, `increased`/`reduced`, `more`/`less`, `+#`/`-#` 극성 반전과 61개 지연 컴파일 문법 규칙으로 신규 패치 옵션까지 대응합니다.
 - **초저지연·고정 메모리 상한**: 16줄 실제 사전 툴팁 기준 콜드 `0.05 ms`, 웜 `0.01 ms`, LRU 캐시 최대 `512`건 고정, `WeakMap` 원본 스냅샷으로 `Alt+K` 즉시 원문 전환 및 분리 툴팁 자동 GC를 보장합니다.
 - **보안과 무결성**: 페이지 본문이나 사용자 데이터를 외부로 전송하지 않습니다. `innerHTML`/`eval`을 사용하지 않고, 원격 사전 업데이트 시 `https://raw.githubusercontent.com/` 경로 제한, 5 MB 크기 상한, SHA-256 해시 실검증을 거칩니다.
@@ -77,16 +77,16 @@ pnpm build
 
 패치 후 에이전트나 수작업 없이 사전을 유지하도록 자동화 스크립트와 CI를 구성했습니다.
 
-1. `pnpm sync:dict`: `scripts/sync-poe2db.ts`가 `poe2db.tw/us/`와 `poe2db.tw/kr/`의 최신 버전·CDN 해시를 자동 탐색해 자동완성, 패시브/아틀라스 트리, 고유 아이템, 젬, 키워드, 63개 Modifier 페이지를 짝지어 `public/dict/*.json`을 멱등 재생성합니다.
+1. `pnpm sync:dict`: 최신 게임 버전의 한국어 용어 데이터를 자동 수집해 패시브/아틀라스/제네시스 트리, 고유 아이템, 스킬·보조·정신력·계보 젬 상세 툴팁, 키워드, 전체 속성 페이지를 짝지어 `public/dict/*.json`을 멱등 재생성합니다.
 2. `pnpm audit:coverage`: `scripts/audit-coverage.ts`가 실제 사전으로 커버리지를 측정하고 누락 항목을 `data/custom-overrides.json` 키 형식으로 보고합니다.
-3. `data/custom-overrides.json`: `poe2db.tw`에 없는 Maxroll 전용 UI 라벨이나 수동 보정 항목을 기록하면 매 `pnpm sync:dict` 실행 마지막에 자동 병합됩니다.
+3. `data/custom-overrides.json`: Maxroll 전용 UI 라벨이나 수동 보정 항목을 기록하면 매 `pnpm sync:dict` 실행 마지막에 자동 병합됩니다.
 4. `.github/workflows/sync-and-release.yml`: 매일 `04:00 UTC`에 `pnpm sync:dict`를 실행해 변경 시 자동 커밋하고, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm zip` 통과 후 GitHub Release `latest` 태그를 갱신합니다.
 
 ```bash
 # 내장 대표 60항목 커버리지 점검
 pnpm audit:coverage
 
-# 팝업에서 복사한 미번역 JSON 점검 + poe2db 자동완성 조회 + 보정 초안 출력
+# 팝업에서 복사한 미번역 JSON 점검 + 후보 조회 + 보정 초안 출력
 pnpm audit:coverage --input missing.json --probe --write-report coverage-report.json
 ```
 

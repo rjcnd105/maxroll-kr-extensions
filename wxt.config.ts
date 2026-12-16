@@ -3,10 +3,10 @@ import { defineConfig } from 'wxt';
 export default defineConfig({
   outDir: '.output',
   manifest: {
-    name: 'Maxroll PoE2 한국어 번역기 (poe2db)',
+    name: 'Maxroll PoE2 한국어 번역기',
     short_name: 'Maxroll PoE2 KR',
     description:
-      'Translates Path of Exile 2 items, passive skill nodes, gems, and modifiers on maxroll.gg/poe2 into Korean using poe2db.tw/kr/ terminology.',
+      'Translates Path of Exile 2 items, passive skill nodes, gems, and modifiers on maxroll.gg/poe2 into Korean.',
     version: '0.1.0',
     permissions: ['storage', 'alarms'],
     host_permissions: ['https://raw.githubusercontent.com/*'],

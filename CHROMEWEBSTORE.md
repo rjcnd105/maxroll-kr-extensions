@@ -1,17 +1,17 @@
-# Chrome Web Store Listing — Maxroll PoE2 한국어 번역기 (poe2db)
+# Chrome Web Store Listing — Maxroll PoE2 한국어 번역기
 
 > Last Updated: 2026-12-16
 
 ## Store Listing
 
 **Extension Name** [REQUIRED]
-Maxroll PoE2 한국어 번역기 (poe2db)
+Maxroll PoE2 한국어 번역기
 
 **Short Description** [REQUIRED]
-Maxroll.gg Path of Exile 2 가이드의 아이템, 스킬 젬, 패시브 노드, 옵션 툴팁을 poe2db.tw/kr/ 공식 한국어 용어로 즉시 번역합니다.
+Maxroll.gg Path of Exile 2 가이드의 아이템, 스킬 젬, 패시브 노드, 옵션 툴팁을 공식 한국어 용어로 즉시 번역합니다.
 
 **Detailed Description** [REQUIRED]
-Maxroll.gg의 Path of Exile 2 빌드 가이드와 플래너에 표시되는 영어 아이템, 스킬 젬, 패시브 스킬, 옵션 툴팁을 poe2db.tw/kr/ 기준 한국어 용어로 번역해 줍니다.
+Maxroll.gg의 Path of Exile 2 빌드 가이드와 플래너에 표시되는 영어 아이템, 스킬·보조 젬, 패시브·아틀라스·제네시스 트리 노드, 옵션 툴팁을 공식 한국어 용어로 번역해 줍니다.
 
 주요 기능
 아이템 이름, 고유 아이템, 스킬 젬, 보조 젬, 패시브 스킬, 어센던시 노드를 한국어 공식 용어로 표시합니다.
@@ -35,7 +35,7 @@ Maxroll Path of Exile 2 페이지에서만 동작하여 다른 웹사이트 탐�
 Productivity
 
 **Single Purpose** [REQUIRED]
-Translates Path of Exile 2 items, gems, passive skill nodes, and modifier tooltips on maxroll.gg/poe2 into Korean using poe2db.tw/kr/ terminology.
+Translates Path of Exile 2 items, gems, passive skill nodes, and modifier tooltips on maxroll.gg/poe2 into Korean.
 
 **Primary Language** [REQUIRED]
 Korean
@@ -118,7 +118,7 @@ Korean
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 0.1.0 | 2026-12-16 | Initial release with poe2db.tw/kr/ Path of Exile 2 Korean terminology dictionary for Maxroll build guides and planners. | Draft |
+| 0.1.0 | 2026-12-16 | Initial release with Path of Exile 2 Korean terminology dictionary for Maxroll build guides and planners. | Draft |
 
 ## Review Notes
 
