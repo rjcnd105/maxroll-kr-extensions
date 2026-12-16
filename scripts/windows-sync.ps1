@@ -249,6 +249,15 @@ try {
   }
 
   Write-Output "Updated extension ($($asset.name), updated $remoteUpdatedAt) into $InstallDir"
+  if (-not $hasInstalledManifest) {
+    Write-Output ''
+    Write-Output 'Chrome 최초 등록 3단계:'
+    Write-Output '  1. chrome://extensions 이동'
+    Write-Output '  2. 우측 상단 [개발자 모드] 활성화'
+    Write-Output "  3. [압축해제된 확장 프로그램 로드] -> $InstallDir 선택"
+  } else {
+    Write-Output 'Chrome을 재시작하거나 chrome://extensions 에서 새로고침(↻)을 누르면 즉시 반영됩니다.'
+  }
 } finally {
   if (Test-Path -LiteralPath $zipTmpPath) {
     Remove-Item -LiteralPath $zipTmpPath -Force -ErrorAction SilentlyContinue

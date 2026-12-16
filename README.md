@@ -41,9 +41,9 @@
 
 ## 빠른 설치
 
-### Windows PC 원클릭 자동 업데이트 설치 (권장, Node/Git 불필요)
+### Windows PC 원클릭 설치 및 수동 실행 업데이트 (권장, Node/Git 불필요)
 
-PowerShell에서 아래 명령을 1회 실행하면 최신 릴리스 ZIP을 `%LOCALAPPDATA%\maxroll-poe2-kr\extension`에 내려받고, 로그온 시 및 2시간마다 자동 동기화하는 Windows 작업 스케줄러(`MaxrollPoe2KrAutoSync`)를 등록합니다.
+주기 실행이나 백그라운드 상주 프로세스 없이, 필요할 때 실행한 순간에만 최신 릴리스를 내려받아 교체합니다. PowerShell에서 아래 명령을 실행하면 `%LOCALAPPDATA%\maxroll-poe2-kr\extension`에 최신 버전을 설치하고 더블클릭용 `update.cmd`를 생성합니다.
 
 ```powershell
 irm https://raw.githubusercontent.com/rjcnd105/maxroll-kr-extensions/main/scripts/install-windows-autoupdate.ps1 | iex
@@ -54,6 +54,12 @@ irm https://raw.githubusercontent.com/rjcnd105/maxroll-kr-extensions/main/script
 1. 주소창에 `chrome://extensions`를 입력합니다.
 2. 우측 상단에서 **개발자 모드**를 켭니다.
 3. **압축해제된 확장 프로그램 로드**를 누르고 `%LOCALAPPDATA%\maxroll-poe2-kr\extension` 폴더를 선택합니다.
+
+이후 업데이트할 때는 `%LOCALAPPDATA%\maxroll-poe2-kr\update.cmd`를 더블클릭하거나 PowerShell에서 아래 한 줄을 실행한 뒤 Chrome 확장을 새로고침(↻)합니다.
+
+```powershell
+irm https://raw.githubusercontent.com/rjcnd105/maxroll-kr-extensions/main/scripts/windows-sync.ps1 | iex
+```
 
 ### macOS / Linux / 로컬 빌드 설치
 
@@ -90,15 +96,15 @@ pnpm audit:coverage
 pnpm audit:coverage --input missing.json --probe --write-report coverage-report.json
 ```
 
-## Windows PC 자동 업데이트 경로 비교
+## Windows PC 업데이트 경로 비교
 
-| 항목 | 1. 확장 내부 원격 사전 갱신 (기본 활성화) | 2. Windows 작업 스케줄러 + GitHub Releases | 3. Chrome Web Store 배포 |
+| 항목 | 1. 확장 내부 원격 사전 갱신 (기본 활성화) | 2. Windows 수동 실행 동기화 (`update.cmd` / `windows-sync.ps1`) | 3. Chrome Web Store 배포 |
 | :--- | :--- | :--- | :--- |
 | 갱신 대상 | 사전 JSON(`public/dict/*.json`) | 확장 코드 + 사전 전체 | 확장 코드 + 사전 전체 |
 | 필요한 도구 | Chrome만 필요 | Windows PowerShell 5.1 이상 | Chrome만 필요 |
-| 자동화 주체 | 확장 내부 `chrome.alarms` + SHA-256 검증 | `scripts/windows-sync.ps1` + 작업 스케줄러 | GitHub Actions `publish-cws` + Chrome |
+| 자동화 주체 | 확장 내부 `chrome.alarms` + SHA-256 검증 | 실행 시점에만 동작 (주기 예약·상주 프로세스 없음, 원할 때 `-RegisterSchedule` 선택 가능) | GitHub Actions `publish-cws` + Chrome |
 | 심사 필요 여부 | 없음 | 없음 | 필요 (비공개/미등록도 공개와 동일 심사) |
-| 반영 시점 | 매일 자동 또는 팝업 수동 확인 직후 | 다음 Chrome 재시작 또는 확장 새로고침 | 스토어 심사 통과 후 백그라운드 자동 적용 |
+| 반영 시점 | 매일 자동 또는 팝업 수동 확인 직후 | `update.cmd` 실행 후 Chrome 재시작 또는 확장 새로고침 | 스토어 심사 통과 후 백그라운드 자동 적용 |
 
 Chrome Web Store 등록 문구와 권한 사유는 [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md)에 정리되어 있습니다. 저장소에 `CWS_EXTENSION_ID` 변수와 `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN` 시크릿을 등록하면 워크플로우가 자동 게시를 수행합니다.
 
