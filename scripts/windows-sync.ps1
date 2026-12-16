@@ -10,6 +10,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
+if ($Repo -notmatch '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$') {
+  throw "Invalid Repo format (expected 'owner/repo'): $Repo"
+}
+if ($AssetName -notmatch '^[A-Za-z0-9._-]+\.zip$') {
+  throw "Invalid AssetName format (expected '*.zip'): $AssetName"
+}
+
 # Ensure TLS 1.2 on Windows PowerShell 5.1 (3072 = SecurityProtocolType::Tls12)
 try {
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
@@ -210,6 +217,11 @@ Remove-StaleArtifacts -ParentDir $baseDir
 $zipTmpPath = Join-Path $baseDir "$AssetName.tmp"
 $stagingDir = Join-Path $baseDir (".staging-$PID")
 New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null
+
+$expectedDownloadPrefix = "https://github.com/$Repo/releases/download/"
+if (-not ([string]$asset.browser_download_url).StartsWith($expectedDownloadPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+  throw "Unexpected download URL host/path: $($asset.browser_download_url)"
+}
 
 try {
   Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zipTmpPath -Headers $headers -UseBasicParsing -TimeoutSec 60

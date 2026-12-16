@@ -2,8 +2,14 @@
   "name": "maxroll-poe2-kr",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Ultra-fast, lazy regex-based Korean translator for maxroll.gg/poe2 using poe2db.tw/kr/ data",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rjcnd105/maxroll-kr-extensions.git"
+  },
+  "homepage": "https://github.com/rjcnd105/maxroll-kr-extensions#readme",
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",

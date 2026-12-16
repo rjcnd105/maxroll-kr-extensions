@@ -54,19 +54,30 @@ function looksLikeModOrProperty(norm: string): boolean {
   return false;
 }
 
+function ownGet(
+  record: Record<string, string> | undefined,
+  key: string,
+): string | undefined {
+  if (!record || !Object.hasOwn(record, key)) {
+    return undefined;
+  }
+  const value = record[key];
+  return typeof value === 'string' ? value : undefined;
+}
+
 function lookupPolarityFlip(
   skeleton: string,
   templates: Record<string, string>,
 ): string | null {
   if (skeleton.includes('reduced')) {
     const flipped = skeleton.replace(REDUCED_RE, 'increased');
-    const tpl = templates[flipped];
+    const tpl = ownGet(templates, flipped);
     if (tpl !== undefined && tpl.includes('증가')) {
       return tpl.replaceAll('증가', '감소');
     }
   } else if (skeleton.includes('increased')) {
     const flipped = skeleton.replace(INCREASED_RE, 'reduced');
-    const tpl = templates[flipped];
+    const tpl = ownGet(templates, flipped);
     if (tpl !== undefined && tpl.includes('감소')) {
       return tpl.replaceAll('감소', '증가');
     }
@@ -74,13 +85,13 @@ function lookupPolarityFlip(
 
   if (skeleton.includes('less')) {
     const flipped = skeleton.replace(LESS_RE, 'more');
-    const tpl = templates[flipped];
+    const tpl = ownGet(templates, flipped);
     if (tpl !== undefined && tpl.includes('증폭')) {
       return tpl.replaceAll('증폭', '감폭');
     }
   } else if (skeleton.includes('more')) {
     const flipped = skeleton.replace(MORE_RE, 'less');
-    const tpl = templates[flipped];
+    const tpl = ownGet(templates, flipped);
     if (tpl !== undefined && tpl.includes('감폭')) {
       return tpl.replaceAll('감폭', '증폭');
     }
@@ -88,13 +99,13 @@ function lookupPolarityFlip(
 
   if (skeleton.includes('-#')) {
     const flipped = skeleton.replace(MINUS_HASH_RE, '+#');
-    const tpl = templates[flipped];
+    const tpl = ownGet(templates, flipped);
     if (tpl !== undefined && tpl.includes('+{')) {
       return tpl.replace(/\+(?=\{\d+\})/g, '-');
     }
   } else if (skeleton.includes('+#')) {
     const flipped = skeleton.replace(PLUS_HASH_RE, '-#');
-    const tpl = templates[flipped];
+    const tpl = ownGet(templates, flipped);
     if (tpl !== undefined && tpl.includes('-{')) {
       return tpl.replace(/-(?=\{\d+\})/g, '+');
     }
@@ -326,7 +337,7 @@ export class Poe2Translator {
     const lower = norm.toLowerCase();
 
     // 1. Exact name lookup
-    const exactName = this.names?.exact[lower];
+    const exactName = ownGet(this.names?.exact, lower);
     if (exactName !== undefined) {
       return exactName;
     }
@@ -341,14 +352,15 @@ export class Poe2Translator {
 
     // 2. Mods lookup (exact line, prefix split, skeleton template, polarity flip)
     if (mode !== 'name' && this.mods !== null) {
-      const exactMod = this.mods.exactLines[lower];
+      const exactMod = ownGet(this.mods.exactLines, lower);
       if (exactMod !== undefined) {
         return exactMod;
       }
 
       if (lower.endsWith(':')) {
         const barePrefix =
-          this.mods.prefixes[lower] ?? this.mods.prefixes[lower.slice(0, -1).trim()];
+          ownGet(this.mods.prefixes, lower) ??
+          ownGet(this.mods.prefixes, lower.slice(0, -1).trim());
         if (barePrefix !== undefined) {
           return barePrefix.endsWith(':') ? barePrefix : `${barePrefix}:`;
         }
@@ -360,7 +372,8 @@ export class Poe2Translator {
           const withColon = lower.slice(0, colonIdx + 1).trim();
           const withoutColon = lower.slice(0, colonIdx).trim();
           const krPrefixRaw =
-            this.mods.prefixes[withColon] ?? this.mods.prefixes[withoutColon];
+            ownGet(this.mods.prefixes, withColon) ??
+            ownGet(this.mods.prefixes, withoutColon);
           if (krPrefixRaw !== undefined) {
             const rest = norm.slice(colonIdx + 1).trim();
             if (rest) {
@@ -377,7 +390,7 @@ export class Poe2Translator {
       }
 
       const { skeleton, values } = getSkeleton();
-      const modTpl = this.mods.templates[skeleton];
+      const modTpl = ownGet(this.mods.templates, skeleton);
       if (modTpl !== undefined) {
         return applyTemplate(modTpl, values);
       }
@@ -394,12 +407,12 @@ export class Poe2Translator {
       (mode === 'description' ||
         (mode === 'auto' && norm.length >= DESCRIPTION_MIN_LEN))
     ) {
-      const exactDesc = this.descriptions.exact[lower];
+      const exactDesc = ownGet(this.descriptions.exact, lower);
       if (exactDesc !== undefined) {
         return exactDesc;
       }
       const { skeleton, values } = getSkeleton();
-      const descTpl = this.descriptions.templates[skeleton];
+      const descTpl = ownGet(this.descriptions.templates, skeleton);
       if (descTpl !== undefined) {
         return applyTemplate(descTpl, values);
       }

@@ -324,6 +324,14 @@ describe('Poe2Translator', () => {
     expect(await t.translate('35% increased Cold Damage', 'mod')).toBe('냉기 피해 35% 증가');
     expect(await t.translate('35% increased Brand New Stat', 'mod')).toBeNull();
 
+    // Object.prototype keys must never resolve to inherited functions or crash
+    for (const protoKey of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__']) {
+      expect(await t.translate(protoKey, 'name')).toBeNull();
+      expect(await t.translate(protoKey, 'mod')).toBeNull();
+      expect(await t.translate(`+10 to ${protoKey}`, 'mod')).toBeNull();
+      expect(await t.translate(`${protoKey}: +10 to Strength`, 'mod')).toBeNull();
+    }
+
     // Descriptions (exact & template)
     expect(
       await t.translate(

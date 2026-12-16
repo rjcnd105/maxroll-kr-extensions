@@ -88,9 +88,12 @@ export default defineContentScript({
 
     const handleRuntimeMessage = (
       message: unknown,
-      _sender: chrome.runtime.MessageSender,
+      sender: chrome.runtime.MessageSender,
       sendResponse: (response: unknown) => void,
     ): boolean => {
+      if (sender.id && sender.id !== chrome.runtime.id) {
+        return false;
+      }
       if (!isContentMessage(message)) {
         return false;
       }

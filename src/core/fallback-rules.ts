@@ -278,21 +278,27 @@ const GEM_KIND_KR: Record<string, string> = {
   spirit: '정신력',
 };
 
+function ownTerm(record: Record<string, string>, key: string): string | undefined {
+  if (!Object.hasOwn(record, key)) return undefined;
+  const val = record[key];
+  return typeof val === 'string' ? val : undefined;
+}
+
 export function createTermLookup(names: NamesDict | null): TermLookup {
   return (phrase: string): string | null => {
     const key = phrase.trim().toLowerCase();
     if (!key) return null;
     if (names !== null) {
-      const exactHit = names.exact[key];
+      const exactHit = ownTerm(names.exact, key);
       if (exactHit !== undefined && hasKorean(exactHit)) {
         return exactHit;
       }
-      const termHit = names.terms[key];
+      const termHit = ownTerm(names.terms, key);
       if (termHit !== undefined && hasKorean(termHit)) {
         return termHit;
       }
     }
-    const builtin = BUILTIN_TERMS[key];
+    const builtin = ownTerm(BUILTIN_TERMS, key);
     return builtin !== undefined ? builtin : null;
   };
 }
@@ -305,7 +311,7 @@ function makeStrictResolver(lookupTerm: TermLookup): TermLookup {
     if (fromLookup !== null && hasKorean(fromLookup)) {
       return fromLookup;
     }
-    const builtin = BUILTIN_TERMS[trimmed.toLowerCase()];
+    const builtin = ownTerm(BUILTIN_TERMS, trimmed.toLowerCase());
     return builtin !== undefined ? builtin : null;
   };
 }

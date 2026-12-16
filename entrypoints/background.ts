@@ -19,6 +19,9 @@ const DICT_SYNC_ALARM = 'dict-sync';
 const DICT_SYNC_PERIOD_MINUTES = 1440;
 const ALLOWED_BASE_PREFIX = 'https://raw.githubusercontent.com/';
 const CHUNK_KINDS: readonly DictChunkKind[] = ['names', 'mods', 'descriptions'];
+const MAX_REMOTE_CHUNK_BYTES = 5 * 1024 * 1024;
+const REMOTE_FETCH_TIMEOUT_MS = 15_000;
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -82,12 +85,39 @@ async function readCurrentManifestHashes(): Promise<
   return null;
 }
 
-async function fetchJsonNoStore(url: string): Promise<unknown> {
-  const res = await fetch(url, { cache: 'no-store' });
+async function sha256Hex(buffer: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', buffer);
+  const bytes = new Uint8Array(digest);
+  let hex = '';
+  for (let i = 0; i < bytes.length; i++) {
+    hex += bytes[i]!.toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+async function fetchJsonNoStore(
+  url: string,
+  expectedSha256?: string,
+): Promise<unknown> {
+  const res = await fetch(url, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(REMOTE_FETCH_TIMEOUT_MS),
+  });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} (${url})`);
   }
-  return res.json();
+  const buffer = await res.arrayBuffer();
+  if (buffer.byteLength > MAX_REMOTE_CHUNK_BYTES) {
+    throw new Error(`원격 파일 크기가 허용 한도(5MB)를 초과했습니다 (${url}).`);
+  }
+  if (expectedSha256 && SHA256_HEX_RE.test(expectedSha256)) {
+    const actual = await sha256Hex(buffer);
+    if (actual !== expectedSha256.toLowerCase()) {
+      throw new Error(`원격 파일 무결성(SHA-256) 검증에 실패했습니다 (${url}).`);
+    }
+  }
+  const text = new TextDecoder('utf-8').decode(buffer);
+  return JSON.parse(text) as unknown;
 }
 
 async function checkAndUpdateRemoteDict(): Promise<DictUpdateResult> {
@@ -136,7 +166,10 @@ async function checkAndUpdateRemoteDict(): Promise<DictUpdateResult> {
     if (changedKinds.length > 0) {
       const downloaded = await Promise.all(
         changedKinds.map(async (kind) => {
-          const data = await fetchJsonNoStore(`${baseUrl}/${kind}.json`);
+          const data = await fetchJsonNoStore(
+            `${baseUrl}/${kind}.json`,
+            remoteManifest.hashes[kind],
+          );
           if (!validateChunkData(kind, data)) {
             throw new Error(`원격 ${kind}.json 형식이 올바르지 않습니다.`);
           }
@@ -217,7 +250,10 @@ export default defineBackground(() => {
     })();
   });
 
-  chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+  chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
+    if (sender.id !== chrome.runtime.id) {
+      return false;
+    }
     if (!isRecord(message) || typeof message.type !== 'string') {
       return false;
     }

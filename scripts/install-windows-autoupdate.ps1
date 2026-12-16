@@ -10,27 +10,38 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+if ($Repo -notmatch '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$') {
+  throw "Invalid Repo format (expected 'owner/repo'): $Repo"
+}
+if ($AssetName -notmatch '^[A-Za-z0-9._-]+\.zip$') {
+  throw "Invalid AssetName format (expected '*.zip'): $AssetName"
+}
 if ($IntervalHours -lt 1 -or $IntervalHours -gt 24) {
   throw 'IntervalHours must be between 1 and 24.'
 }
 
 $taskName = 'MaxrollPoe2KrAutoSync'
 $installDir = Join-Path $BaseDir 'extension'
-$sourceSyncScript = Join-Path $PSScriptRoot 'windows-sync.ps1'
 $targetSyncScript = Join-Path $BaseDir 'windows-sync.ps1'
-
-if (-not (Test-Path -LiteralPath $sourceSyncScript)) {
-  throw "Could not find windows-sync.ps1 next to installer: $sourceSyncScript"
-}
 
 if (-not (Test-Path -LiteralPath $BaseDir)) {
   New-Item -ItemType Directory -Path $BaseDir -Force | Out-Null
 }
 
-$srcFull = [System.IO.Path]::GetFullPath($sourceSyncScript)
-$dstFull = [System.IO.Path]::GetFullPath($targetSyncScript)
-if ($srcFull -ne $dstFull) {
-  Copy-Item -LiteralPath $sourceSyncScript -Destination $targetSyncScript -Force
+$sourceSyncScript = if ($PSScriptRoot) { Join-Path $PSScriptRoot 'windows-sync.ps1' } else { '' }
+if ($sourceSyncScript -and (Test-Path -LiteralPath $sourceSyncScript)) {
+  $srcFull = [System.IO.Path]::GetFullPath($sourceSyncScript)
+  $dstFull = [System.IO.Path]::GetFullPath($targetSyncScript)
+  if ($srcFull -ne $dstFull) {
+    Copy-Item -LiteralPath $sourceSyncScript -Destination $targetSyncScript -Force
+  }
+} else {
+  try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
+  } catch {}
+  $syncUrl = "https://raw.githubusercontent.com/$Repo/main/scripts/windows-sync.ps1"
+  Write-Host "Downloading windows-sync.ps1 from $syncUrl..."
+  Invoke-WebRequest -Uri $syncUrl -OutFile $targetSyncScript -UseBasicParsing -TimeoutSec 30
 }
 
 if (-not $SkipInitialSync) {
