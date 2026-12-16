@@ -45,9 +45,9 @@ Korean
 | Asset | Dimensions | Status | Filename |
 |-------|-----------|--------|----------|
 | Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | `public/icons/icon-128.png` |
-| Screenshot 1 [REQUIRED] | 1280×800 or 640×400 | ⬜ Not created | `store-assets/screenshot-1-gem-tooltip.png` |
-| Screenshot 2 [RECOMMENDED] | 1280×800 or 640×400 | ⬜ Not created | `store-assets/screenshot-2-item-tooltip.png` |
-| Screenshot 3 [RECOMMENDED] | 1280×800 or 640×400 | ⬜ Not created | `store-assets/screenshot-3-passive-tree.png` |
+| Screenshot 1 [REQUIRED] | 1280×800 | ✅ Ready | `docs/screenshots/gem-tooltip.png` |
+| Screenshot 2 [RECOMMENDED] | 1280×800 | ✅ Ready | `docs/screenshots/item-tooltip.png` |
+| Screenshot 3 [RECOMMENDED] | 1280×800 | ✅ Ready | `docs/screenshots/passive-tree-tooltip.png` |
 | Screenshot 4 | 1280×800 or 640×400 | ⬜ Not created | `store-assets/screenshot-4-popup-controls.png` |
 | Screenshot 5 | 1280×800 or 640×400 | ⬜ Not created | |
 | Small Promo Tile [RECOMMENDED] | 440×280 | ⬜ Not created | `store-assets/promo-small-440x280.png` |

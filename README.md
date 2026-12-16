@@ -1,118 +1,108 @@
-# Maxroll PoE2 한국어 번역기
+# Maxroll PoE2 한국어 번역기 (poe2db)
 
-`maxroll.gg/poe2` 빌드 가이드와 플래너에 나오는 Path of Exile 2 아이템, 스킬 젬, 패시브 노드, 속성 툴팁을 `poe2db.tw/kr/` 용어로 번역하는 Chrome MV3 확장 프로그램입니다.
+[![Sync & Release](https://github.com/rjcnd105/maxroll-kr-extensions/actions/workflows/sync-and-release.yml/badge.svg)](https://github.com/rjcnd105/maxroll-kr-extensions/actions/workflows/sync-and-release.yml)
+[![Latest Release](https://img.shields.io/github/v/release/rjcnd105/maxroll-kr-extensions?include_prereleases&label=release)](https://github.com/rjcnd105/maxroll-kr-extensions/releases/tag/latest)
+[![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
+[![PoE2](https://img.shields.io/badge/PoE2-1.0%20poe2db.tw%2Fkr-c9973e)](https://poe2db.tw/kr/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-## 목적과 동작 방식
+`maxroll.gg/poe2` 빌드 가이드와 플래너에 나오는 Path of Exile 2 아이템, 스킬 젬, 패시브 노드, 속성 툴팁을 `poe2db.tw/kr/` 용어로 실시간 번역하는 Chromium MV3 확장 프로그램입니다. 외부 번역 API나 LLM 호출 없이 로컬 O(1) 스켈레톤 매칭과 정규식 폴백으로 동작하며, 필요한 순간에만 사전을 지연 로딩합니다.
 
-영문 Maxroll 가이드를 읽을 때 한국어 인게임 명칭과 옵션 표현을 바로 대조하기 위해 만들었습니다. 번역은 전부 브라우저 로컬에서 처리하며 외부 번역 API나 페이지 본문 전송을 사용하지 않습니다.
+## 스크린샷
 
-사전은 용도별 3개 청크로 분리해 지연 로딩합니다.
+### 1. 패시브 스킬 트리 호버 툴팁 (온디맨드 번역)
 
-- `public/dict/names.json`: 아이템, 고유 아이템, 스킬 젬, 보조 젬, 패시브 노드, 키워드, 태그의 정확 일치 사전입니다. 첫 PoE2 요소나 툴팁을 만날 때만 읽습니다.
-- `public/dict/mods.json`: 정적 옵션(`exactLines`), 수치 치환 스켈레톤(`templates`), 슬롯 접두어(`prefixes`) 사전입니다. 툴팁이나 스탯 블록이 열릴 때만 읽습니다.
-- `public/dict/descriptions.json`: 젬과 키워드의 문장형 설명 사전입니다. 45자 이상의 설명 텍스트가 `names`와 `mods`에서 미스났을 때만 읽습니다.
+패시브 트리 5,592개 노드를 미리 번역하지 않고, 캔버스에서 마우스를 올린 노드 툴팁만 즉시 번역합니다.
 
-번역 엔진(`src/core/translator.ts`)은 두 단계로 미번역을 줄입니다.
+![패시브 스킬 트리 한국어 툴팁](docs/screenshots/passive-tree-tooltip.png)
 
-1. O(1) 스켈레톤 매칭: 숫자와 범위 토큰(`(10-15)`, `26`, `1.25`)을 `#`으로 정규화해 `mods.templates`에서 상수 시간에 찾고, `{0}`, `{1}` 위치에 원래 수치를 복원합니다. `increased`/`reduced`, `more`/`less`, `+#`/`-#` 극성 반전도 자동 처리합니다.
-2. 정규식 폴백(`src/core/fallback-rules.ts`): 신규 패치로 사전에 아직 없는 헤더나 옵션이 나오면 속성 형식과 PoE2 문법 규칙으로 조립해 번역합니다. 미지 용어는 억지 치환하지 않고 원문을 유지합니다.
+### 2. 장비 및 증강물 아이템 툴팁
 
-사전 메타데이터(`public/dict/manifest.json`)는 `pnpm sync:dict` 실행 시 자동 갱신되며, 현재 스냅샷에는 이름 8,076개, 정적 옵션 893개, 수치 템플릿 2,407개, 설명 1,929개가 들어 있습니다.
+기본명, 요구 레벨, 슬롯 접두어(`투구:`, `셉터:`, `결속:`), 속성 수치를 한국어 어순으로 번역하면서 Maxroll의 `.poe2-keyword` 강조 스타일을 유지합니다.
 
-## 빠른 시작
+![장비 아이템 한국어 툴팁](docs/screenshots/item-tooltip.png)
 
-Node.js 22와 pnpm 10이 필요합니다.
+### 3. 빌드 가이드 인라인 항목 및 스킬 젬 툴팁
 
-```bash
-pnpm install
-pnpm sync:dict
-pnpm build
-pnpm test
-```
+화면에 보이는 인라인 항목만 `IntersectionObserver`로 지연 번역하고, 호버 시 젬 태그, 점유, 요구 사항, 설명을 즉시 번역합니다.
 
-배포용 Chrome MV3 압축 파일(`.output/*-chrome.zip`)을 만들려면 `pnpm zip`을 실행합니다.
+![스킬 젬 한국어 툴팁](docs/screenshots/gem-tooltip.png)
 
-로컬 개발 빌드를 Chrome에 바로 올리려면 `chrome://extensions`에서 개발자 모드를 켜고 `.output/chrome-mv3` 폴더를 선택합니다.
+## 핵심 특징과 설계
 
-## 기계적 유지보수 루프
+- **도메인 엄격 제한**: `content_scripts`와 `web_accessible_resources`를 `https://maxroll.gg/*`로 한정해 Maxroll 외 사이트에서는 아예 로드되지 않습니다. Maxroll 내부라도 `/poe2` 외 경로(`/d4` 등)에서는 `dormant` 상태로 사전 fetch `0`건, 옵저버 `0`개를 유지합니다.
+- **3-청크 지연 로딩 사전**:
+  - `public/dict/names.json` (`377 KB`): 아이템, 고유 아이템, 젬, 패시브 노드, 키워드, 태그(`8,076`개). 화면에 PoE2 항목이 보일 때만 로드합니다.
+  - `public/dict/mods.json` (`375 KB`): 정적 옵션(`893`개), 수치 치환 스켈레톤(`2,407`개), 슬롯 접두어(`32`개). 첫 툴팁이나 스탯 블록이 열릴 때만 로드합니다.
+  - `public/dict/descriptions.json` (`817 KB`): 젬과 키워드의 문장형 설명(`1,929`개). 설명 블록이 실제로 렌더링될 때만 로드합니다.
+- **패치 대응 O(1) 스켈레톤 + 정규식 폴백**: 숫자와 범위(`(10-15)`, `26`, `1.25`)를 `#`으로 정규화해 상수 시간으로 찾고, `increased`/`reduced`, `more`/`less`, `+#`/`-#` 극성 반전과 61개 지연 컴파일 문법 규칙으로 신규 패치 옵션까지 대응합니다.
+- **초저지연·고정 메모리 상한**: 16줄 실제 사전 툴팁 기준 콜드 `0.05 ms`, 웜 `0.01 ms`, LRU 캐시 최대 `512`건 고정, `WeakMap` 원본 스냅샷으로 `Alt+K` 즉시 원문 전환 및 분리 툴팁 자동 GC를 보장합니다.
+- **보안과 무결성**: 페이지 본문이나 사용자 데이터를 외부로 전송하지 않습니다. `innerHTML`/`eval`을 사용하지 않고, 원격 사전 업데이트 시 `https://raw.githubusercontent.com/` 경로 제한, 5 MB 크기 상한, SHA-256 해시 실검증을 거칩니다.
 
-게임 패치나 Maxroll UI 변경 뒤에도 수작업으로 사전을 고치지 않도록 4단계 자동화 루프를 제공합니다.
+## 빠른 설치
 
-1. `pnpm sync:dict`: `scripts/sync-poe2db.ts`가 `poe2db.tw/us/`와 `poe2db.tw/kr/`의 자동완성, 패시브 및 아틀라스 트리, 고유 아이템, 스킬 및 보조 젬, 키워드, 전체 Modifier 페이지를 짝지어 `public/dict/{names,mods,descriptions,manifest}.json`을 다시 생성합니다.
-2. `pnpm audit:coverage`: `scripts/audit-coverage.ts`가 실제 `public/dict/*.json`으로 번역 커버리지를 측정하고 누락 항목을 `data/custom-overrides.json` 키 형식으로 출력합니다.
-3. `data/custom-overrides.json`: `poe2db.tw`에 없는 Maxroll 전용 UI 라벨이나 수동 보정 항목을 기록합니다. 다음 `pnpm sync:dict` 실행 시 사전 맨 마지막에 덮어씁니다.
-4. `.github/workflows/sync-and-release.yml`: 매일 `04:00 UTC`에 `pnpm sync:dict`를 실행하고, `public/dict/`에 변경이 있을 때만 자동 커밋한 뒤 `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm zip`을 거쳐 GitHub Release `latest` 태그를 갱신합니다. 수동 실행(`workflow_dispatch`)에서는 `force_release` 옵션으로 사전 변경 없이도 릴리스를 강제 생성할 수 있습니다.
+### Windows PC 원클릭 자동 업데이트 설치 (권장, Node/Git 불필요)
 
-`pnpm audit:coverage` 주요 옵션입니다.
-
-```bash
-# 기본 내장 Maxroll 대표 스위트 점검
-pnpm audit:coverage
-
-# 팝업의 "현재 페이지 미번역 복사" JSON 파일 점검
-pnpm audit:coverage --input missing.json
-
-# 누락 항목을 poe2db.tw 자동완성에서 조회하고 리포트 JSON 저장
-pnpm audit:coverage --input missing.json --probe --write-report coverage-report.json
-
-# 목표 커버리지 미만일 때 실패 코드 반환 (CI 게이트용)
-pnpm audit:coverage --min-coverage 95
-```
-
-`--write-report`가 만드는 JSON 파일에는 `coverageRate`, `missesByMode`, 그리고 `data/custom-overrides.json`에 바로 병합할 수 있는 `suggestedOverrides`가 포함됩니다.
-
-## Windows PC 자동 업데이트 경로 비교
-
-Windows PC에서 확장을 최신 상태로 유지하는 3가지 경로를 지원합니다. 목적에 맞는 경로를 선택하면 됩니다.
-
-| 항목 | 1. 확장 내부 원격 사전 갱신 | 2. Windows Task Scheduler + GitHub Releases | 3. Chrome Web Store 자동 배포 |
-|------|-----------------------------|---------------------------------------------|-------------------------------|
-| 갱신 대상 | 사전 JSON(`public/dict/*.json`) | 확장 코드 + 사전 전체 | 확장 코드 + 사전 전체 |
-| 필요한 도구 | Chrome만 필요 | Windows PowerShell 5.1 이상 (Node, Git 불필요) | Chrome만 필요 |
-| 자동화 주체 | 확장 내부 `chrome.alarms` + GitHub raw | `scripts/windows-sync.ps1` + 작업 스케줄러 | GitHub Actions `publish-cws` + Chrome 자동 업데이트 |
-| 초기 설정 난이도 | 팝업에 raw URL 입력 | PowerShell 1회 실행 + unpacked 폴더 1회 로드 | Chrome Web Store 개발자 등록 및 OAuth 시크릿 4개 설정 |
-| 반영 시점 | 다음 사전 동기화 주기 또는 수동 확인 직후 | 다음 Chrome 재시작 또는 확장 새로고침 | Chrome 스토어 심사 통과 후 백그라운드 자동 적용 |
-
-### 경로 1. 확장 내부 원격 사전 자동 갱신
-
-사전만 매일 최신으로 유지하려면 확장 팝업의 원격 사전 기본 URL에 아래 형식의 주소를 입력합니다.
-
-```text
-https://raw.githubusercontent.com/<owner>/maxroll-kr-extensions/main/public/dict
-```
-
-### 경로 2. Windows Task Scheduler + GitHub Releases 자동 동기화
-
-Node.js나 Git 없이 Windows PC에서 코드와 사전을 모두 자동 동기화합니다. PowerShell에서 아래 명령을 1회 실행합니다.
+PowerShell에서 아래 명령을 1회 실행하면 최신 릴리스 ZIP을 `%LOCALAPPDATA%\maxroll-poe2-kr\extension`에 내려받고, 로그온 시 및 2시간마다 자동 동기화하는 Windows 작업 스케줄러(`MaxrollPoe2KrAutoSync`)를 등록합니다.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install-windows-autoupdate.ps1 -Repo "<owner>/maxroll-kr-extensions"
+irm https://raw.githubusercontent.com/rjcnd105/maxroll-kr-extensions/main/scripts/install-windows-autoupdate.ps1 | iex
 ```
 
-설치 스크립트는 `scripts/windows-sync.ps1`을 `%LOCALAPPDATA%\maxroll-poe2-kr\`에 복사하고 초기 동기화를 수행한 뒤, 로그온 시와 2시간마다 백그라운드로 실행되는 `MaxrollPoe2KrAutoSync` 작업을 등록합니다. 릴리스 에셋에 변경이 없으면 디스크 쓰기 없이 0.5초 이내에 종료되며, 새 릴리스가 있을 때만 임시 폴더에 압축을 푼 뒤 `%LOCALAPPDATA%\maxroll-poe2-kr\extension` 폴더를 원자적으로 교체합니다.
-
-로컬 Git 저장소를 직접 빌드하는 방식을 원하면 `-LocalGitDir` 옵션을 넘깁니다.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install-windows-autoupdate.ps1 -LocalGitDir "C:\dev\maxroll-kr-extensions"
-```
-
-설치 후 Chrome에서 한 번만 확장 폴더를 등록합니다.
+설치 후 Chrome/Edge/Brave에서 1회만 등록합니다.
 
 1. 주소창에 `chrome://extensions`를 입력합니다.
 2. 우측 상단에서 **개발자 모드**를 켭니다.
 3. **압축해제된 확장 프로그램 로드**를 누르고 `%LOCALAPPDATA%\maxroll-poe2-kr\extension` 폴더를 선택합니다.
 
-### 경로 3. Chrome Web Store 업로드와 자동 배포
+### macOS / Linux / 로컬 빌드 설치
 
-스토어 등록 문구, 권한 사유, 개인정보 공개 항목은 `CHROMEWEBSTORE.md`에 정리되어 있습니다. 최초 1회 Unlisted 또는 Public으로 업로드한 뒤 GitHub 저장소에 아래 변수와 시크릿을 등록하면 `.github/workflows/sync-and-release.yml`의 `publish-cws` 단계가 자동으로 새 버전을 업로드하고 게시합니다.
+Node.js 22와 pnpm 10 이상이 필요합니다.
 
-- Repository Variable: `CWS_EXTENSION_ID`
-- Repository Secrets: `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN`
+```bash
+git clone https://github.com/rjcnd105/maxroll-kr-extensions.git
+cd maxroll-kr-extensions
+pnpm install
+pnpm build
+```
+
+빌드 후 `chrome://extensions`에서 개발자 모드를 켜고 `.output/chrome-mv3` 폴더를 로드합니다. 배포용 ZIP(`.output/*-chrome.zip`)은 `pnpm zip`으로 생성합니다.
+
+### 단축키와 팝업 기능
+
+- `Alt+K`: 현재 `maxroll.gg/poe2` 페이지에서 한국어/원문을 즉시 전환합니다.
+- 팝업에서 번역 활성화, 원문 마우스오버 힌트(`title`), 로드된 청크 및 툴팁 지연 시간 확인, 원격 사전 수동 업데이트, 현재 페이지 미번역 JSON 복사를 실행할 수 있습니다.
+
+## 기계적 유지보수 루프
+
+패치 후 에이전트나 수작업 없이 사전을 유지하도록 자동화 스크립트와 CI를 구성했습니다.
+
+1. `pnpm sync:dict`: `scripts/sync-poe2db.ts`가 `poe2db.tw/us/`와 `poe2db.tw/kr/`의 최신 버전·CDN 해시를 자동 탐색해 자동완성, 패시브/아틀라스 트리, 고유 아이템, 젬, 키워드, 63개 Modifier 페이지를 짝지어 `public/dict/*.json`을 멱등 재생성합니다.
+2. `pnpm audit:coverage`: `scripts/audit-coverage.ts`가 실제 사전으로 커버리지를 측정하고 누락 항목을 `data/custom-overrides.json` 키 형식으로 보고합니다.
+3. `data/custom-overrides.json`: `poe2db.tw`에 없는 Maxroll 전용 UI 라벨이나 수동 보정 항목을 기록하면 매 `pnpm sync:dict` 실행 마지막에 자동 병합됩니다.
+4. `.github/workflows/sync-and-release.yml`: 매일 `04:00 UTC`에 `pnpm sync:dict`를 실행해 변경 시 자동 커밋하고, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm zip` 통과 후 GitHub Release `latest` 태그를 갱신합니다.
+
+```bash
+# 내장 대표 60항목 커버리지 점검
+pnpm audit:coverage
+
+# 팝업에서 복사한 미번역 JSON 점검 + poe2db 자동완성 조회 + 보정 초안 출력
+pnpm audit:coverage --input missing.json --probe --write-report coverage-report.json
+```
+
+## Windows PC 자동 업데이트 경로 비교
+
+| 항목 | 1. 확장 내부 원격 사전 갱신 (기본 활성화) | 2. Windows 작업 스케줄러 + GitHub Releases | 3. Chrome Web Store 배포 |
+| :--- | :--- | :--- | :--- |
+| 갱신 대상 | 사전 JSON(`public/dict/*.json`) | 확장 코드 + 사전 전체 | 확장 코드 + 사전 전체 |
+| 필요한 도구 | Chrome만 필요 | Windows PowerShell 5.1 이상 | Chrome만 필요 |
+| 자동화 주체 | 확장 내부 `chrome.alarms` + SHA-256 검증 | `scripts/windows-sync.ps1` + 작업 스케줄러 | GitHub Actions `publish-cws` + Chrome |
+| 심사 필요 여부 | 없음 | 없음 | 필요 (비공개/미등록도 공개와 동일 심사) |
+| 반영 시점 | 매일 자동 또는 팝업 수동 확인 직후 | 다음 Chrome 재시작 또는 확장 새로고침 | 스토어 심사 통과 후 백그라운드 자동 적용 |
+
+Chrome Web Store 등록 문구와 권한 사유는 [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md)에 정리되어 있습니다. 저장소에 `CWS_EXTENSION_ID` 변수와 `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN` 시크릿을 등록하면 워크플로우가 자동 게시를 수행합니다.
 
 ## 검증 명령
-
-변경 후 아래 명령으로 타입, 단위 테스트, 실제 사전 통합 테스트, 성능 벤치마크, 커버리지를 검증합니다.
 
 ```bash
 pnpm typecheck
@@ -121,3 +111,7 @@ pnpm test tests/real-dict.test.ts
 pnpm bench
 pnpm audit:coverage
 ```
+
+## 라이선스
+
+[MIT](LICENSE)
