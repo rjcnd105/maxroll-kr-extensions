@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-  [string]$Repo = 'owner/maxroll-kr-extensions',
+  [string]$Repo = 'rjcnd105/maxroll-kr-extensions',
   [string]$BaseDir = (Join-Path $env:LOCALAPPDATA 'maxroll-poe2-kr'),
   [string]$AssetName = 'maxroll-poe2-kr-chrome-mv3.zip',
   [string]$LocalGitDir = '',

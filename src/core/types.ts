@@ -65,7 +65,8 @@ export interface ExtensionSettings {
 export const DEFAULT_SETTINGS: ExtensionSettings = {
   enabled: true,
   showOriginalHint: true,
-  remoteDictBaseUrl: '',
+  remoteDictBaseUrl:
+    'https://raw.githubusercontent.com/rjcnd105/maxroll-kr-extensions/main/public/dict',
   remoteDictVersion: null,
   lastCheckedAt: null,
 };
