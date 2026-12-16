@@ -111,8 +111,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Typecheck, test, build, and zip
-        run: pnpm typecheck && pnpm test && pnpm build && pnpm zip
+      - name: Check repo guards, typecheck, test, coverage, build, and zip
+        run: pnpm check && pnpm typecheck && pnpm test && pnpm audit:coverage --min-coverage 100 && pnpm build && pnpm zip
 
       - name: Verify and stage release assets
         id: assets

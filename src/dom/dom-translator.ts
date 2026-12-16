@@ -138,7 +138,7 @@ function preserveEdgeSpaces(raw: string, translated: string): string {
   return `${leading}${translated}${trailing}`;
 }
 
-function readElementTextWithBreaks(node: Node): string {
+export function readElementTextWithBreaks(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) {
     return (node as Text).data;
   }
