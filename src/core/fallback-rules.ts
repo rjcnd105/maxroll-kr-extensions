@@ -331,7 +331,7 @@ function translateRequiresSegments(hasColon: boolean, body: string): string | nu
 
     const attrMatch = /^(.+?)\s+(Str|Strength|Dex|Dexterity|Int|Intelligence)$/i.exec(part);
     if (attrMatch?.[1] && attrMatch[2]) {
-      const attrKr = BUILTIN_TERMS[attrMatch[2].toLowerCase()];
+      const attrKr = ownString(BUILTIN_TERMS, attrMatch[2].toLowerCase());
       if (!attrKr) return null;
       out.push(`${attrKr} ${attrMatch[1].trim()}`);
       continue;

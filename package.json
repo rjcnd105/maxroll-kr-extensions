@@ -19,6 +19,7 @@
     "gen:icons": "node scripts/generate-icons.mjs",
     "test": "vitest run",
     "bench": "vitest run tests/bench.test.ts",
+    "check": "tsx scripts/check-repo.ts",
     "typecheck": "tsc --noEmit",
     "prepare": "wxt prepare"
   },

@@ -146,22 +146,22 @@ export class Poe2Translator {
     if (kind === 'names') {
       if (this.names !== null) return;
       if (this.namesPromise === null) {
-        this.namesPromise = this.loader.loadNames().then(
-          (dict) => {
+        this.namesPromise = (async () => {
+          try {
+            const dict = await this.loader.loadNames();
             if (this.generation === gen) {
               this.names = dict;
               this.termLookup = createTermLookup(dict);
               this.cache.clear();
             }
             return dict;
-          },
-          (err) => {
+          } catch (err) {
             if (this.generation === gen) {
               this.namesPromise = null;
             }
             throw err;
-          },
-        );
+          }
+        })();
       }
       await this.namesPromise;
       return;
@@ -170,21 +170,21 @@ export class Poe2Translator {
     if (kind === 'mods') {
       if (this.mods !== null) return;
       if (this.modsPromise === null) {
-        this.modsPromise = this.loader.loadMods().then(
-          (dict) => {
+        this.modsPromise = (async () => {
+          try {
+            const dict = await this.loader.loadMods();
             if (this.generation === gen) {
               this.mods = dict;
               this.cache.clear();
             }
             return dict;
-          },
-          (err) => {
+          } catch (err) {
             if (this.generation === gen) {
               this.modsPromise = null;
             }
             throw err;
-          },
-        );
+          }
+        })();
       }
       await this.modsPromise;
       return;
@@ -192,21 +192,21 @@ export class Poe2Translator {
 
     if (this.descriptions !== null) return;
     if (this.descriptionsPromise === null) {
-      this.descriptionsPromise = this.loader.loadDescriptions().then(
-        (dict) => {
+      this.descriptionsPromise = (async () => {
+        try {
+          const dict = await this.loader.loadDescriptions();
           if (this.generation === gen) {
             this.descriptions = dict;
             this.cache.clear();
           }
           return dict;
-        },
-        (err) => {
+        } catch (err) {
           if (this.generation === gen) {
             this.descriptionsPromise = null;
           }
           throw err;
-        },
-      );
+        }
+      })();
     }
     await this.descriptionsPromise;
   }
@@ -252,7 +252,7 @@ export class Poe2Translator {
     }
 
     const lower = norm.toLowerCase();
-    const exactName = this.names?.exact[lower];
+    const exactName = ownString(this.names?.exact, lower);
     if (exactName !== undefined) {
       this.cache.set(autoCacheKey, exactName);
       this.translatedNodes++;
