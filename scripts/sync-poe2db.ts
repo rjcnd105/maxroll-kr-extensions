@@ -7,6 +7,7 @@ import type {
   ModsDict,
   NamesDict,
 } from '../src/core/types.ts';
+import { NUM_TOKEN_RE, normalizeText } from '../src/core/skeleton';
 
 const POE2DB_ORIGIN = 'https://poe2db.tw';
 const POE2DB_CDN = 'https://cdn.poe2db.tw';
@@ -17,12 +18,6 @@ const OUT_DIR = path.resolve('public/dict');
 const OVERRIDES_PATH = path.resolve('data/custom-overrides.json');
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; maxroll-poe2-kr-sync/1.0; +https://poe2db.tw)';
-
-/**
- * Exact numeric/range token regex matching the runtime translation engine.
- * `+`, `-` (outside parens), and `%` stay outside the `#` placeholder.
- */
-const NUM_TOKEN_RE = /(?:\(\s*-?\d+(?:\.\d+)?\s*-\s*-?\d+(?:\.\d+)?\s*\)|\d+(?:\.\d+)?)/g;
 
 interface AutocompleteItem {
   label: string;
@@ -55,17 +50,6 @@ interface CustomOverrides {
   templates?: Record<string, string>;
   prefixes?: Record<string, string>;
   descriptions?: Record<string, string>;
-}
-
-/** Exact text normalization contract shared with runtime engine. */
-export function normalizeText(s: string): string {
-  return s
-    .replace(/\r\n/g, '\n')
-    .replace(/[\u2012\u2013\u2014\u2212]/g, '-')
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[\u201C\u201D]/g, '"')
-    .replace(/[ \t]+/g, ' ')
-    .trim();
 }
 
 function normalizeMultiLine(s: string): string {

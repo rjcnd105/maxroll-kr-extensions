@@ -69,6 +69,17 @@ export function applyTemplate(template: string, values: readonly string[]): stri
   });
 }
 
+export function ownString(
+  record: Record<string, string> | undefined,
+  key: string,
+): string | undefined {
+  if (!record || !Object.hasOwn(record, key)) {
+    return undefined;
+  }
+  const value = record[key];
+  return typeof value === 'string' ? value : undefined;
+}
+
 export function hasKorean(s: string): boolean {
   return KOREAN_RE.test(s);
 }
