@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Maxroll PoE2 한국어 번역기</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <header class="header">
+        <div class="header-title-wrap">
+          <h1 class="title">Maxroll PoE2 한국어 번역기</h1>
+          <span class="version-badge" id="ext-version">v0.1.0</span>
+        </div>
+        <span class="lifecycle-pill" id="lifecycle-pill" data-state="inactive">
+          확인 중
+        </span>
+      </header>
+
+      <section class="card" aria-label="번역 설정">
+        <label class="toggle-row" for="toggle-enabled">
+          <span class="toggle-label">
+            <span>번역 활성화</span>
+            <kbd class="kbd">Alt+K</kbd>
+          </span>
+          <span class="switch">
+            <input type="checkbox" id="toggle-enabled" />
+            <span class="slider"></span>
+          </span>
+        </label>
+
+        <div class="divider"></div>
+
+        <label class="toggle-row" for="toggle-hint">
+          <span class="toggle-label">
+            <span>원문 툴팁 힌트 표시</span>
+            <span class="sub-label">title 속성</span>
+          </span>
+          <span class="switch">
+            <input type="checkbox" id="toggle-hint" />
+            <span class="slider"></span>
+          </span>
+        </label>
+      </section>
+
+      <section class="card" aria-label="실시간 성능">
+        <h2 class="section-title">실시간 성능</h2>
+        <div class="metrics-grid">
+          <div class="metric">
+            <span class="metric-label">로드된 청크</span>
+            <span class="metric-value" id="stat-chunks">-</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">번역된 노드</span>
+            <span class="metric-value" id="stat-nodes">-</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">LRU 캐시</span>
+            <span class="metric-value" id="stat-cache">-</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">최근 툴팁 속도</span>
+            <span class="metric-value" id="stat-tooltip-ms">-</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-label="사전 자동 업데이트">
+        <h2 class="section-title">사전 자동 업데이트</h2>
+        <label class="input-label" for="remote-url-input">
+          GitHub Raw 사전 기본 URL
+        </label>
+        <input
+          type="url"
+          id="remote-url-input"
+          class="url-input"
+          placeholder="https://raw.githubusercontent.com/<user>/<repo>/main/public/dict"
+          spellcheck="false"
+          autocomplete="off"
+        />
+        <div class="btn-row">
+          <button type="button" id="btn-check-update" class="btn btn-primary">
+            사전 업데이트 확인
+          </button>
+          <button type="button" id="btn-reset-dict" class="btn btn-secondary">
+            기본 사전으로 초기화
+          </button>
+        </div>
+        <p class="dict-status" id="dict-status">사전 버전 확인 중...</p>
+      </section>
+
+      <section class="actions" aria-label="커버리지 추출">
+        <button type="button" id="btn-copy-missing" class="btn btn-outline">
+          현재 페이지 미번역 복사 (JSON)
+        </button>
+      </section>
+
+      <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    </main>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

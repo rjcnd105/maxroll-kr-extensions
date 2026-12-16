@@ -77,7 +77,8 @@ export type RuntimeMessage =
   | { type: 'SET_ENABLED'; enabled: boolean }
   | { type: 'SET_SETTINGS'; patch: Partial<ExtensionSettings> }
   | { type: 'CHECK_DICT_UPDATE' }
-  | { type: 'CLEAR_REMOTE_DICT' };
+  | { type: 'CLEAR_REMOTE_DICT' }
+  | { type: 'COLLECT_MISSING' };
 
 export interface DictStats {
   loadedChunks: DictChunkKind[];

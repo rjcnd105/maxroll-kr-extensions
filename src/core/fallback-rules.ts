@@ -633,19 +633,43 @@ function buildRules(): readonly FallbackRule[] {
     {
       name: 'prop-class-spirit-skill',
       group: 'general',
-      pattern: /^(Witch|Warrior|Ranger|Sorceress|Mercenary|Monk|Huntress|Druid)\s+Spirit\s+Skill$/i,
+      pattern:
+        /^(Witch|Warrior|Ranger|Sorceress|Mercenary|Monk|Huntress|Druid|Occult|Elemental|Primal)\s+Spirit\s+Skill(?:\s+Level\s+(\d+))?$/i,
       render: (m, resolve) => {
         const cls = resolve(m[1] ?? '');
-        return cls ? `${cls} 정신력 스킬` : null;
+        if (!cls) return null;
+        return m[2] ? `${cls} 정신력 스킬 레벨 ${m[2]}` : `${cls} 정신력 스킬`;
       },
     },
     {
       name: 'prop-class-skill',
       group: 'general',
-      pattern: /^(Witch|Warrior|Ranger|Sorceress|Mercenary|Monk|Huntress|Druid)\s+Skill$/i,
+      pattern:
+        /^(Witch|Warrior|Ranger|Sorceress|Mercenary|Monk|Huntress|Druid|Occult|Elemental|Primal)\s+Skill(?:\s+Level\s+(\d+))?$/i,
       render: (m, resolve) => {
         const cls = resolve(m[1] ?? '');
-        return cls ? `${cls} 스킬` : null;
+        if (!cls) return null;
+        return m[2] ? `${cls} 스킬 레벨 ${m[2]}` : `${cls} 스킬`;
+      },
+    },
+    {
+      name: 'prop-ascendancy-skill',
+      group: 'general',
+      pattern: /^(.+?)\s+Ascendancy\s+Skill$/i,
+      render: (m, resolve) => {
+        const asc = resolve(m[1] ?? '');
+        return asc ? `${asc} 전직 스킬` : null;
+      },
+    },
+    {
+      name: 'prop-generic-skill-kind',
+      group: 'general',
+      pattern: /^(Active|Item|Meta)\s+Skill$/i,
+      render: (m) => {
+        const k = (m[1] ?? '').toLowerCase();
+        if (k === 'active') return '액티브 스킬';
+        if (k === 'item') return '아이템 스킬';
+        return '메타 스킬';
       },
     },
     {

@@ -346,6 +346,14 @@ export class Poe2Translator {
         return exactMod;
       }
 
+      if (lower.endsWith(':')) {
+        const barePrefix =
+          this.mods.prefixes[lower] ?? this.mods.prefixes[lower.slice(0, -1).trim()];
+        if (barePrefix !== undefined) {
+          return barePrefix.endsWith(':') ? barePrefix : `${barePrefix}:`;
+        }
+      }
+
       if (depth < MAX_RECURSION_DEPTH) {
         const colonIdx = norm.indexOf(':');
         if (colonIdx > 0 && colonIdx < norm.length - 1) {
