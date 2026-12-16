@@ -1,0 +1,233 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { hasKorean } from '../src/core/skeleton';
+import { Poe2Translator, type ChunkLoader } from '../src/core/translator';
+import type { DescriptionsDict, DictManifest, ModsDict, NamesDict } from '../src/core/types';
+
+const DICT_DIR = path.resolve('public/dict');
+
+function loadJsonFromDisk<T>(filename: string): T {
+  return JSON.parse(fs.readFileSync(path.join(DICT_DIR, filename), 'utf8')) as T;
+}
+
+function createRealDiskLoader(): ChunkLoader {
+  return {
+    loadNames: async () => loadJsonFromDisk<NamesDict>('names.json'),
+    loadMods: async () => loadJsonFromDisk<ModsDict>('mods.json'),
+    loadDescriptions: async () => loadJsonFromDisk<DescriptionsDict>('descriptions.json'),
+  };
+}
+
+describe('Real poe2db.tw/kr/ dictionary end-to-end integration', () => {
+  let translator: Poe2Translator;
+  let manifest: DictManifest;
+
+  beforeAll(async () => {
+    manifest = loadJsonFromDisk<DictManifest>('manifest.json');
+    translator = new Poe2Translator(createRealDiskLoader(), { maxCacheSize: 512 });
+    await Promise.all([
+      translator.ensureChunk('names'),
+      translator.ensureChunk('mods'),
+      translator.ensureChunk('descriptions'),
+    ]);
+  });
+
+  it('loads a populated dictionary manifest from public/dict', () => {
+    expect(manifest.counts.names).toBeGreaterThan(5000);
+    expect(manifest.counts.templates).toBeGreaterThan(1000);
+    expect(manifest.counts.descriptions).toBeGreaterThan(500);
+    expect(translator.getStats().loadedChunks).toEqual(['names', 'mods', 'descriptions']);
+  });
+
+  it('translates captured Maxroll Gem tooltip lines', () => {
+    const cases: Array<{
+      input: string;
+      mode: 'name' | 'mod' | 'description';
+      expectedSubstrings: string[];
+    }> = [
+      { input: 'Raging Spirits', mode: 'name', expectedSubstrings: ['격노의 유령'] },
+      { input: 'Minion', mode: 'name', expectedSubstrings: ['소환수'] },
+      { input: 'Persistent', mode: 'name', expectedSubstrings: ['유지형'] },
+      { input: 'Fire', mode: 'name', expectedSubstrings: ['화염'] },
+      { input: 'Duration', mode: 'name', expectedSubstrings: ['지속시간'] },
+      { input: 'Undead', mode: 'name', expectedSubstrings: ['언데드'] },
+      { input: 'Level: (1-19)', mode: 'mod', expectedSubstrings: ['레벨', '(1-19)'] },
+      { input: 'Reservation: 30 Spirit', mode: 'mod', expectedSubstrings: ['점유', '정신력', '30'] },
+      {
+        input: 'Requires: Level (0-84), (0-147) Int',
+        mode: 'mod',
+        expectedSubstrings: ['요구', '레벨', '(0-84)', '(0-147)', '지능'],
+      },
+      {
+        input: 'Witch Spirit Skill',
+        mode: 'mod',
+        expectedSubstrings: ['위치', '정신력', '스킬'],
+      },
+      {
+        input:
+          'While active, Fire Spells you use yourself will also summon Raging Spirits, which are short-lived flaming skulls that rush at nearby enemies and rapidly attack them, ignoring commands. Enemies will not directly engage these Minions, and can pass through them.',
+        mode: 'description',
+        expectedSubstrings: ['화염 주문', '격노의 유령'],
+      },
+    ];
+
+    for (const c of cases) {
+      const out = translator.translateSync(c.input, c.mode);
+      expect(out, `Expected translation for "${c.input}"`).not.toBeNull();
+      expect(hasKorean(out!), `Expected Korean output for "${c.input}", got "${out}"`).toBe(true);
+      for (const sub of c.expectedSubstrings) {
+        expect(out, `Expected "${c.input}" -> "${out}" to contain "${sub}"`).toContain(sub);
+      }
+    }
+  });
+
+  it('translates captured Maxroll Passive tooltip lines', () => {
+    const name = translator.translateSync('Mastered Darkness', 'name');
+    const mod = translator.translateSync('Demonflame has no maximum', 'mod');
+    const hint = translator.translateSync('[Press Alt to inspect]', 'mod');
+
+    expect(name).toBe('통달한 어둠');
+    expect(mod).toBe('악마불꽃에 최대치 없음');
+    expect(hint).toBe('[Alt 키를 눌러 자세히 보기]');
+  });
+
+  it('translates captured Maxroll Rare item tooltip lines', () => {
+    const lines: Array<{ input: string; mode: 'name' | 'mod'; expectedNumbers?: string[] }> = [
+      { input: 'Sapphire Ring', mode: 'name' },
+      { input: 'Ring: Item Level 100', mode: 'mod', expectedNumbers: ['100'] },
+      { input: 'Quality (Cold Modifiers): +20%', mode: 'mod', expectedNumbers: ['+20%'] },
+      { input: 'Requires Level 52', mode: 'mod', expectedNumbers: ['52'] },
+      { input: '+26% to Cold Resistance', mode: 'mod', expectedNumbers: ['26%'] },
+      { input: '+75 to maximum Life', mode: 'mod', expectedNumbers: ['75'] },
+      { input: 'Minions deal 22% increased Damage', mode: 'mod', expectedNumbers: ['22%'] },
+    ];
+
+    for (const line of lines) {
+      const out = translator.translateSync(line.input, line.mode);
+      expect(out, `Expected translation for "${line.input}"`).not.toBeNull();
+      expect(hasKorean(out!), `Expected Korean output for "${line.input}", got "${out}"`).toBe(true);
+      for (const num of line.expectedNumbers ?? []) {
+        expect(out).toContain(num);
+      }
+    }
+  });
+
+  it('translates captured Maxroll Augment item tooltip lines', () => {
+    const lines: Array<{ input: string; mode: 'name' | 'mod'; expectedSubstrings?: string[] }> = [
+      { input: 'Primate Idol', mode: 'name', expectedSubstrings: ['영장류 우상'] },
+      { input: 'Stack Size: 10', mode: 'mod', expectedSubstrings: ['10'] },
+      { input: 'Requires Level 35', mode: 'mod', expectedSubstrings: ['35'] },
+      {
+        input: 'Helmet: Minions have 15% increased maximum Life',
+        mode: 'mod',
+        expectedSubstrings: ['투구:', '15%'],
+      },
+      {
+        input: 'Sceptre: Allies in your Presence deal 40% increased Damage',
+        mode: 'mod',
+        expectedSubstrings: ['셉터:', '40%'],
+      },
+      {
+        input: 'Bonded: Minions have 15% increased maximum Life',
+        mode: 'mod',
+        expectedSubstrings: ['결속:', '15%'],
+      },
+      { input: 'Bonded', mode: 'name', expectedSubstrings: ['결속'] },
+    ];
+
+    for (const line of lines) {
+      const out = translator.translateSync(line.input, line.mode);
+      expect(out, `Expected translation for "${line.input}"`).not.toBeNull();
+      expect(hasKorean(out!), `Expected Korean output for "${line.input}", got "${out}"`).toBe(true);
+      for (const sub of line.expectedSubstrings ?? []) {
+        expect(out).toContain(sub);
+      }
+    }
+  });
+
+  it('translates captured Maxroll Planner quest and stat items', () => {
+    const lines: Array<{ input: string; expectedNumbers: string[] }> = [
+      {
+        input: '+1 Charm Slot / 30% increased Charm Charges gained',
+        expectedNumbers: ['1', '30%', '/'],
+      },
+      { input: '25% increased Mana Regeneration Rate', expectedNumbers: ['25%'] },
+      { input: '30% increased Life Recovery from Flasks', expectedNumbers: ['30%'] },
+      { input: '+5 to Dexterity', expectedNumbers: ['5'] },
+      { input: '+5 to Intelligence', expectedNumbers: ['5'] },
+      { input: '+5 to Strength', expectedNumbers: ['5'] },
+    ];
+
+    for (const line of lines) {
+      const out = translator.translateSync(line.input, 'mod');
+      expect(out, `Expected translation for "${line.input}"`).not.toBeNull();
+      expect(hasKorean(out!), `Expected Korean output for "${line.input}", got "${out}"`).toBe(true);
+      for (const num of line.expectedNumbers) {
+        expect(out).toContain(num);
+      }
+    }
+  });
+
+  it('translates class spirit skill with trailing level and standalone prefix labels', () => {
+    expect(translator.translateSync('Witch Spirit Skill Level 4', 'mod')).toBe(
+      '위치 정신력 스킬 레벨 4',
+    );
+    expect(translator.translateSync('Bonded:', 'mod')).toBe('결속:');
+  });
+
+  it('keeps real-dictionary tooltip translation latency under 5ms cold and 1ms warm', () => {
+    const tooltipLines: readonly string[] = [
+      'Sapphire Ring',
+      'Ring: Item Level 100',
+      'Quality (Cold Modifiers): +20%',
+      'Requires Level 52',
+      '+26% to Cold Resistance',
+      '+75 to maximum Life',
+      'Minions deal 22% increased Damage',
+      'Helmet: Minions have 15% increased maximum Life',
+      'Sceptre: Allies in your Presence deal 40% increased Damage',
+      '+1 Charm Slot / 30% increased Charm Charges gained',
+      '25% increased Mana Regeneration Rate',
+      '30% increased Life Recovery from Flasks',
+      'Level: (1-19)',
+      'Reservation: 30 Spirit',
+      'Requires: Level (0-84), (0-147) Int',
+      '[Press Alt to inspect]',
+    ];
+
+    // Warm up JIT once before measuring cold vs warm cache runs
+    translator.resetCache();
+    for (const line of tooltipLines) {
+      translator.translateSync(line, 'auto');
+    }
+
+    const coldRuns = 50;
+    let coldTotalMs = 0;
+    for (let run = 0; run < coldRuns; run++) {
+      translator.resetCache();
+      const t0 = performance.now();
+      for (let i = 0; i < tooltipLines.length; i++) {
+        translator.translateSync(tooltipLines[i]!, 'auto');
+      }
+      coldTotalMs += performance.now() - t0;
+    }
+    const avgColdMs = coldTotalMs / coldRuns;
+
+    const warmRuns = 500;
+    const warmStart = performance.now();
+    for (let run = 0; run < warmRuns; run++) {
+      for (let i = 0; i < tooltipLines.length; i++) {
+        translator.translateSync(tooltipLines[i]!, 'auto');
+      }
+    }
+    const avgWarmMs = (performance.now() - warmStart) / warmRuns;
+
+    console.info(
+      `[real-dict] 16-line tooltip latency: cold=${avgColdMs.toFixed(4)}ms, warm=${avgWarmMs.toFixed(4)}ms`,
+    );
+
+    expect(avgColdMs).toBeLessThan(5);
+    expect(avgWarmMs).toBeLessThan(1);
+  });
+});

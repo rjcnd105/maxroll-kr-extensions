@@ -9,6 +9,7 @@
     "build": "wxt build",
     "zip": "wxt zip",
     "sync:dict": "tsx scripts/sync-poe2db.ts",
+    "audit:coverage": "tsx scripts/audit-coverage.ts",
     "gen:icons": "node scripts/generate-icons.mjs",
     "test": "vitest run",
     "bench": "vitest run tests/bench.test.ts",

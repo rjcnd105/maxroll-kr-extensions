@@ -1,0 +1,173 @@
+name: Sync Dictionary & Release Extension
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      force_release:
+        description: 'Force publish GitHub Release even if dictionary did not change'
+        required: false
+        type: boolean
+        default: false
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'README.md'
+      - 'CHROMEWEBSTORE.md'
+
+concurrency:
+  group: sync-and-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync-dict:
+    name: Sync poe2db.tw/kr/ dictionary
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      dict_changed: ${{ steps.commit.outputs.dict_changed }}
+      dict_version: ${{ steps.commit.outputs.dict_version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Sync poe2db.tw/kr/ dictionary
+        run: pnpm sync:dict
+
+      - name: Run coverage audit
+        run: pnpm audit:coverage
+
+      - name: Commit dictionary changes if updated
+        id: commit
+        run: |
+          DICT_VERSION=$(node -p "JSON.parse(require('fs').readFileSync('public/dict/manifest.json', 'utf8')).version")
+          echo "dict_version=${DICT_VERSION}" >> "$GITHUB_OUTPUT"
+          if git diff --quiet public/dict/; then
+            echo "Dictionary unchanged (${DICT_VERSION})."
+            echo "dict_changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/dict/
+          git commit -m "chore(dict): sync poe2db.tw/kr/ dictionary (${DICT_VERSION}) [skip ci]"
+          git push origin HEAD:main
+          echo "dict_changed=true" >> "$GITHUB_OUTPUT"
+
+  build-and-release:
+    name: Build, Verify & Release
+    needs: [sync-dict]
+    if: >-
+      always() && (
+        github.event_name == 'push' ||
+        (
+          needs.sync-dict.result == 'success' && (
+            needs.sync-dict.outputs.dict_changed == 'true' ||
+            github.event.inputs.force_release == 'true'
+          )
+        )
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout latest main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck, test, build, and zip
+        run: pnpm typecheck && pnpm test && pnpm build && pnpm zip
+
+      - name: Verify and stage release assets
+        id: assets
+        run: |
+          shopt -s nullglob
+          ZIPS=(.output/*-chrome.zip)
+          if [ "${#ZIPS[@]}" -eq 0 ]; then
+            echo "Error: expected .output/*-chrome.zip after pnpm zip" >&2
+            ls -la .output >&2 || true
+            exit 1
+          fi
+          cp "${ZIPS[0]}" .output/maxroll-poe2-kr-chrome-mv3.zip
+          cp public/dict/manifest.json .output/dict-manifest.json
+          EXT_VERSION=$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")
+          DICT_VERSION=$(node -p "JSON.parse(require('fs').readFileSync('public/dict/manifest.json', 'utf8')).version")
+          DICT_COUNTS=$(node -e "const m = JSON.parse(require('fs').readFileSync('public/dict/manifest.json', 'utf8')); console.log('names=' + m.counts.names + ', exactLines=' + m.counts.exactLines + ', templates=' + m.counts.templates + ', descriptions=' + m.counts.descriptions);")
+          echo "ext_version=${EXT_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "dict_version=${DICT_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "dict_counts=${DICT_COUNTS}" >> "$GITHUB_OUTPUT"
+          ls -lh .output/maxroll-poe2-kr-chrome-mv3.zip .output/dict-manifest.json
+
+      - name: Publish rolling latest GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Maxroll PoE2 KR (latest)
+          make_latest: true
+          body: |
+            Automated build of Maxroll PoE2 KR Chrome MV3 extension.
+
+            - Extension version: `${{ steps.assets.outputs.ext_version }}`
+            - Dictionary version: `${{ steps.assets.outputs.dict_version }}`
+            - Dictionary counts: `${{ steps.assets.outputs.dict_counts }}`
+            - Commit: `${{ github.sha }}`
+          files: |
+            .output/maxroll-poe2-kr-chrome-mv3.zip
+            .output/dict-manifest.json
+
+      - name: Publish to Chrome Web Store
+        id: publish-cws
+        if: ${{ vars.CWS_EXTENSION_ID != '' && secrets.CWS_CLIENT_ID != '' }}
+        env:
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+        run: |
+          if [ -z "$CWS_CLIENT_SECRET" ] || [ -z "$CWS_REFRESH_TOKEN" ]; then
+            echo "Error: CWS_CLIENT_SECRET and CWS_REFRESH_TOKEN must be configured." >&2
+            exit 1
+          fi
+          npx --yes chrome-webstore-upload-cli upload \
+            --source .output/maxroll-poe2-kr-chrome-mv3.zip \
+            --extension-id "$CWS_EXTENSION_ID" \
+            --client-id "$CWS_CLIENT_ID" \
+            --client-secret "$CWS_CLIENT_SECRET" \
+            --refresh-token "$CWS_REFRESH_TOKEN" \
+            --auto-publish
