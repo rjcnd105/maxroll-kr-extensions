@@ -217,6 +217,18 @@ const BUILTIN_TERMS: Record<string, string> = {
   mace: '철퇴',
   trap: '덫',
   unarmed: '비무장',
+  'martial weapon': '전투 무기',
+  'caster weapon': '시전자 무기',
+  'one handed weapon': '한손 무기',
+  'two handed weapon': '양손 무기',
+  weapon: '무기',
+  armours: '방어구',
+  weapons: '무기',
+  shields: '방패',
+  helmets: '투구',
+  foci: '집중구',
+  quarterstaves: '육척봉',
+  staves: '지팡이',
   jewel: '주얼',
   charm: '호신부',
   'life flask': '생명력 플라스크',
@@ -666,6 +678,34 @@ function buildRules(): readonly FallbackRule[] {
       group: 'general',
       pattern: /^Use from level\s+(\d+)\s+to\s+(\d+)$/i,
       render: (m) => `권장 레벨 ${m[1]}~${m[2]}`,
+    },
+    {
+      name: 'desc-augment-socket-instruction',
+      group: 'general',
+      pattern:
+        /^Place into an empty Augment Socket in (.+?) to apply its effect to that item\.\s*Once socketed it cannot be retrieved but can be replaced by other Augment items\.$/i,
+      render: (m, resolve) => {
+        const rawList = (m[1] ?? '').trim();
+        if (!rawList) return null;
+        const segments = rawList
+          .split(/\s*,\s*|\s+or\s+/i)
+          .map((s) => s.replace(/^(?:an?|the)\s+/i, '').trim())
+          .filter(Boolean);
+        if (segments.length === 0) return null;
+        const krSlots: string[] = [];
+        for (const seg of segments) {
+          const hit =
+            resolve(seg) ??
+            (seg.endsWith('s') ? resolve(seg.slice(0, -1)) : resolve(`${seg}s`));
+          if (!hit) return null;
+          krSlots.push(hit);
+        }
+        const joined =
+          krSlots.length === 1
+            ? krSlots[0]!
+            : `${krSlots.slice(0, -1).join(', ')} 또는 ${krSlots[krSlots.length - 1]!}`;
+        return `${joined}의 빈 증강물 홈에 장착해 해당 아이템에 효과를 적용합니다. 한 번 장착하면 회수할 수 없지만 다른 증강물 아이템으로 교체할 수 있습니다.`;
+      },
     },
     {
       name: 'prop-press-alt',

@@ -376,7 +376,15 @@ export class Poe2Translator {
           const withoutColon = lower.slice(0, colonIdx).trim();
           const krPrefixRaw =
             ownString(this.mods.prefixes, withColon) ??
-            ownString(this.mods.prefixes, withoutColon);
+            ownString(this.mods.prefixes, withoutColon) ??
+            (withoutColon.endsWith('s')
+              ? ownString(this.mods.prefixes, `${withoutColon.slice(0, -1)}:`) ??
+                ownString(this.mods.prefixes, withoutColon.slice(0, -1))
+              : undefined) ??
+            (withoutColon.length <= 28
+              ? ownString(this.names?.exact, withoutColon) ??
+                ownString(this.names?.terms, withoutColon)
+              : undefined);
           if (krPrefixRaw !== undefined) {
             const rest = norm.slice(colonIdx + 1).trim();
             if (rest) {

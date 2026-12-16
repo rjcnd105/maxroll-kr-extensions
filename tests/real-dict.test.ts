@@ -133,6 +133,23 @@ describe('Real poe2db.tw/kr/ dictionary end-to-end integration', () => {
         mode: 'mod',
         expectedSubstrings: ['결속:', '15%'],
       },
+      {
+        input: 'Shields: Hits against you have 50% reduced Critical Damage Bonus',
+        mode: 'mod',
+        expectedSubstrings: ['방패:', '50%', '감소'],
+      },
+      {
+        input:
+          'Place into an empty Augment Socket in a Weapon, a Body Armour or a Shield to apply its effect to that item. Once socketed it cannot be retrieved but can be replaced by other Augment items.',
+        mode: 'mod',
+        expectedSubstrings: ['무기', '갑옷', '방패', '증강물 홈'],
+      },
+      {
+        input:
+          'Place into an empty Augment Socket in a Helmet or Sceptre to apply its effect to that item. Once socketed it cannot be retrieved but can be replaced by other Augment items.',
+        mode: 'mod',
+        expectedSubstrings: ['투구', '셉터', '증강물 홈'],
+      },
       { input: 'Bonded', mode: 'name', expectedSubstrings: ['결속'] },
     ];
 

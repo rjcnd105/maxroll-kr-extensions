@@ -201,10 +201,10 @@ describe('skeleton & normalization contract', () => {
 });
 
 describe('fallback-rules', () => {
-  it('lazily compiles 45-65 high-value rules and translates Maxroll tooltip formats', () => {
+  it('lazily compiles bounded high-value rules and translates Maxroll tooltip formats', () => {
     const count = getFallbackRuleCount();
     expect(count).toBeGreaterThanOrEqual(45);
-    expect(count).toBeLessThanOrEqual(65);
+    expect(count).toBeLessThanOrEqual(80);
 
     const lookup = createTermLookup(createFixtureDicts().names);
 
