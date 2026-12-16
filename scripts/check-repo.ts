@@ -295,6 +295,24 @@ export function runRepoChecks(rootDir: string = process.cwd()): RepoCheckViolati
     }
   }
 
+  // 10. No hardcoded personal filesystem paths in tracked source/scripts/docs
+  const personalPathRe = /\/Users\/[A-Za-z0-9._-]+\/|C:\\\\Users\\\\[A-Za-z0-9._-]+\\\\/;
+  for (const dir of ['src', 'entrypoints', 'scripts', 'tests']) {
+    for (const filePath of listFilesRecursive(path.join(rootDir, dir), ['.ts', '.js', '.mjs', '.ps1'])) {
+      const rel = path.relative(rootDir, filePath);
+      if (rel === 'scripts/check-repo.ts' || rel === 'tests/check-repo.test.ts') continue;
+      const text = fs.readFileSync(filePath, 'utf8');
+      if (personalPathRe.test(text)) {
+        violations.push({
+          rule: 'no-personal-paths',
+          file: rel,
+          message:
+            'Do not commit hardcoded personal paths (/Users/... or C:\\Users\\...). Derive paths from import.meta.url, process.cwd(), or CLI args.',
+        });
+      }
+    }
+  }
+
   return violations;
 }
 

@@ -97,4 +97,12 @@ describe('scripts/check-repo.ts structural guard', () => {
     const violations = runRepoChecks(dir);
     expect(violations.filter((v) => v.rule === 'mv3-runtime-safety').length).toBe(2);
   });
+
+  it('catches hardcoded personal paths in scripts or source files', () => {
+    const dir = makeTempRepo({
+      'scripts/bad.mjs': "const root = '/Users/alice/project';",
+    });
+    const violations = runRepoChecks(dir);
+    expect(violations.some((v) => v.rule === 'no-personal-paths')).toBe(true);
+  });
 });
