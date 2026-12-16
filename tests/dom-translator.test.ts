@@ -75,11 +75,14 @@ describe('DOM translator & route contracts', () => {
     expect(tooltipMap.get('.poe2-subtitle')).toBe('mod');
     expect(tooltipMap.get('.poe2-variants-header')).toBe('mod');
     expect(tooltipMap.get('.poe2-lockNotice')).toBe('mod');
+    expect(tooltipMap.get('.poe2-itemPopup .poe2-utilityMod .poe2-lc')).toBe('mod');
     expect(tooltipMap.get('.poe2-itemPopup .poe2-buildPlannerPanel__levelValue')).toBe('mod');
+    expect(tooltipMap.get('.poe2-itemPopup .poe2-buildPlannerPanel__notes')).toBe('mod');
     expect(tooltipMap.get('.poe2-gemPopup .poe2-description')).toBe('description');
     expect(tooltipMap.get('.poe2-passivePopup .poe2-passiveName')).toBe('name');
 
     const inPageMap = new Map(IN_PAGE_SELECTOR_RULES.map((r) => [r.selector, r.mode]));
+    expect(inPageMap.get('[class*="inline-layout_TooltipInline__"] > span:last-child')).toBe('name');
     expect(inPageMap.get('[class*="skills-v2_gem__"] > span:last-child')).toBe('name');
     expect(inPageMap.get('[class*="skills-v2_gem__"]')).toBe('name');
     expect(inPageMap.get('[class*="skills-v2_itemType"]')).toBe('mod');

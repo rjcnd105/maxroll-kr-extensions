@@ -30,11 +30,16 @@ function createFixtureDicts(): {
         'primate idol': '영장류 우상',
         'clan relics': '부족 유물',
         'cold resistance': '냉기 저항',
+        'ultimate life flask': '궁극의 생명력 플라스크',
+        guard: '가호',
       },
       terms: {
         'raging spirits': '격노의 유령',
         'cold': '냉기',
         'ring': '반지',
+        catalysed: '촉진된',
+        'of the sylvan': '- 시골숲',
+        vaal: '바알',
       },
     },
     mods: {
@@ -285,6 +290,12 @@ describe('Poe2Translator', () => {
     expect(await t.translate('Sapphire Ring', 'name')).toBe('사파이어 반지');
     expect(await t.translate('Primate Idol', 'name')).toBe('영장류 우상');
     expect(await t.translate('Clan Relics', 'name')).toBe('부족 유물');
+
+    // Magic flask/charm affix composition must work without mangling non-flask names
+    expect(await t.translate('Catalysed Ultimate Life Flask of the Sylvan', 'name')).toBe(
+      '촉진된 궁극의 생명력 플라스크 - 시골숲',
+    );
+    expect(await t.translate('Vaal Guard', 'name')).toBeNull();
 
     // Exact mod line
     expect(await t.translate('Demonflame has no maximum', 'mod')).toBe(

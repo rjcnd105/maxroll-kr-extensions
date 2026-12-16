@@ -36,6 +36,7 @@ interface TreeData {
 }
 
 interface RawModEntry {
+  Name?: string;
   Level?: string | number;
   ModGenerationTypeID?: string | number;
   ModFamilyList?: string[];
@@ -137,8 +138,39 @@ function extractTokens(s: string): TokenMatch[] {
   return out;
 }
 
+function isAllowedExtraKrToken(en: string, kr: string, tok: TokenMatch): boolean {
+  const canon = canonicalToken(tok.value);
+  if (canon === '1') return true;
+  if (canon === '4' && /\brecently\b/i.test(en)) return true;
+  if (canon === '2' && /\b(?:double[ds]?|twice|two|both|second|dual|pair)\b/i.test(en)) return true;
+  if (canon === '3' && /\b(?:triple[ds]?|three|thrice|third)\b/i.test(en)) return true;
+  if (canon === '50' && /\bhalf\b/i.test(en)) return true;
+  if (canon === '100' && /\bfull\b/i.test(en)) return true;
+  // Also allow Korean "4" inside "최근 4초" even when English says "in the past 4 seconds" or "recently"
+  const ctx = kr.slice(Math.max(0, tok.start - 4), Math.min(kr.length, tok.end + 4));
+  if (canon === '4' && /최근\s*4초/.test(ctx)) return true;
+  return false;
+}
+
+function isLikelyKrIdiomToken(en: string, kr: string, tok: TokenMatch): boolean {
+  const canon = canonicalToken(tok.value);
+  const after = kr.slice(tok.end, tok.end + 4);
+  const before = kr.slice(Math.max(0, tok.start - 4), tok.start);
+  if (canon === '1' && (/^초마다/.test(after) || /^개당/.test(after) || /^회당/.test(after))) {
+    return true;
+  }
+  if (canon === '4' && /최근\s*$/.test(before) && /^초/.test(after) && /\brecently\b/i.test(en)) {
+    return true;
+  }
+  if (canon === '2' && /^배/.test(after) && /\bdouble[ds]?\b/i.test(en)) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Pair an English and Korean line into `templates` (if numeric) or `exactLines` (if static).
+ * Returns true if the pair was accepted (or already present).
  */
 function addPairedLine(
   enRaw: string,
@@ -146,34 +178,45 @@ function addPairedLine(
   templates: Record<string, string>,
   exactLines: Record<string, string>,
   overwrite = false,
-): void {
+): boolean {
   const en = normalizeText(enRaw);
   const kr = normalizeText(krRaw);
-  if (!isUsablePair(en, kr)) return;
+  if (!isUsablePair(en, kr)) return false;
 
   const enTokens = extractTokens(en);
   if (enTokens.length === 0) {
+    // Reject if Korean still contains unexpected numbers (except PoE2 idioms like "최근 4초" / "1초마다" / "2배")
+    const krTokensNoEn = extractTokens(kr);
+    for (const kt of krTokensNoEn) {
+      if (!isAllowedExtraKrToken(en, kr, kt)) {
+        return false;
+      }
+    }
     const key = en.toLowerCase();
     if (overwrite || !(key in exactLines)) {
       exactLines[key] = kr;
     }
-    return;
+    return true;
   }
 
   const krTokens = extractTokens(kr);
-  if (krTokens.length < enTokens.length) return;
+  if (krTokens.length < enTokens.length) return false;
 
   const usedEn = new Array<boolean>(enTokens.length).fill(false);
   const krToEnIdx = new Array<number>(krTokens.length).fill(-1);
+  const idiomMask = krTokens.map((tok) => isLikelyKrIdiomToken(en, kr, tok));
 
-  // Pass 1: exact token match (handles reordered numbers across EN/KR).
-  for (let ki = 0; ki < krTokens.length; ki++) {
-    const krCanon = canonicalToken(krTokens[ki]!.value);
-    for (let ei = 0; ei < enTokens.length; ei++) {
-      if (!usedEn[ei] && canonicalToken(enTokens[ei]!.value) === krCanon) {
-        usedEn[ei] = true;
-        krToEnIdx[ki] = ei;
-        break;
+  // Pass 1a: exact token match on non-idiom KR tokens first (avoids "1초마다" stealing EN "1 metre").
+  for (const allowIdiom of [false, true]) {
+    for (let ki = 0; ki < krTokens.length; ki++) {
+      if (krToEnIdx[ki] !== -1 || idiomMask[ki] !== allowIdiom) continue;
+      const krCanon = canonicalToken(krTokens[ki]!.value);
+      for (let ei = 0; ei < enTokens.length; ei++) {
+        if (!usedEn[ei] && canonicalToken(enTokens[ei]!.value) === krCanon) {
+          usedEn[ei] = true;
+          krToEnIdx[ki] = ei;
+          break;
+        }
       }
     }
   }
@@ -192,11 +235,11 @@ function addPairedLine(
   }
 
   // Every EN token must map to a KR token. Extra unmatched KR tokens are allowed
-  // only when they are literal "1" (Korean rendering of English "a"/"an").
-  if (usedEn.some((u) => !u)) return;
+  // only when they represent known Korean idiom constants ("1초마다", "최근 4초 이내", "2배", etc.).
+  if (usedEn.some((u) => !u)) return false;
   for (let ki = 0; ki < krTokens.length; ki++) {
-    if (krToEnIdx[ki] === -1 && canonicalToken(krTokens[ki]!.value) !== '1') {
-      return;
+    if (krToEnIdx[ki] === -1 && !isAllowedExtraKrToken(en, kr, krTokens[ki]!)) {
+      return false;
     }
   }
 
@@ -214,6 +257,31 @@ function addPairedLine(
   if (overwrite || !(skeleton in templates)) {
     templates[skeleton] = krTemplate;
   }
+  return true;
+}
+
+const HANGING_EN_END_RE =
+  /(?:,|\b(?:to|of|for|with|and|or|from|in|on|at|by|as|a|an|the|after|before|if|when|while|that|which|your|its|their|has|have|is|are|be|no|not))$/i;
+
+function isEnContinuation(prevLine: string, nextLine: string): boolean {
+  if (/^[a-z]/.test(nextLine)) return true;
+  if (HANGING_EN_END_RE.test(prevLine)) return true;
+  return false;
+}
+
+function mergeEnWrappedLines(lines: readonly string[]): string[] {
+  if (lines.length <= 1) return [...lines];
+  const merged: string[] = [lines[0]!];
+  for (let i = 1; i < lines.length; i++) {
+    const prev = merged[merged.length - 1]!;
+    const curr = lines[i]!;
+    if (isEnContinuation(prev, curr)) {
+      merged[merged.length - 1] = `${prev} ${curr}`;
+    } else {
+      merged.push(curr);
+    }
+  }
+  return merged;
 }
 
 function addPairedMultiLine(
@@ -231,10 +299,44 @@ function addPairedMultiLine(
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
-  if (enLines.length === 0 || enLines.length !== krLines.length) return;
-  for (let i = 0; i < enLines.length; i++) {
-    addPairedLine(enLines[i]!, krLines[i]!, templates, exactLines, overwrite);
+  if (enLines.length === 0 || krLines.length === 0) return;
+
+  if (enLines.length === 1 && krLines.length === 1) {
+    addPairedLine(enLines[0]!, krLines[0]!, templates, exactLines, overwrite);
+    return;
   }
+
+  // Detect <br>-wrapped single English sentence (e.g. Close Combat II, Attack Time based on distance travelled).
+  const enClauses = mergeEnWrappedLines(enLines);
+  if (enClauses.length === 1) {
+    addPairedLine(enClauses[0]!, krLines.join(' '), templates, exactLines, overwrite);
+    return;
+  }
+
+  // Multiple independent clauses: stage line-by-line pairs and commit only if all lines validate cleanly.
+  if (enLines.length === krLines.length && !enLines.some((l) => /^[a-z]/.test(l))) {
+    const stagedTemplates: Record<string, string> = {};
+    const stagedExact: Record<string, string> = {};
+    let allValid = true;
+    for (let i = 0; i < enLines.length; i++) {
+      if (!addPairedLine(enLines[i]!, krLines[i]!, stagedTemplates, stagedExact, true)) {
+        allValid = false;
+        break;
+      }
+    }
+    if (allValid) {
+      for (const [k, v] of Object.entries(stagedTemplates)) {
+        if (overwrite || !(k in templates)) templates[k] = v;
+      }
+      for (const [k, v] of Object.entries(stagedExact)) {
+        if (overwrite || !(k in exactLines)) exactLines[k] = v;
+      }
+      return;
+    }
+  }
+
+  // Fallback when EN/KR wrapped differently across <br>: pair the joined text as one logical mod.
+  addPairedLine(enLines.join(' '), krLines.join(' '), templates, exactLines, overwrite);
 }
 
 function addName(
@@ -428,10 +530,8 @@ const SKIP_AUTOCOMPLETE_CATEGORIES = new Set([
   'Quest',
   'Quest Items',
   'WorldAreas',
-  'Monster',
   'Stashtab',
   'Archnemesis',
-  'Traps',
   'Chest',
   'UncutSkillGem_OLD',
   'UncutReservationGem_OLD',
@@ -596,21 +696,105 @@ function parseCards(html: string): ParsedCard[] {
   return cards;
 }
 
-async function syncUniqueItems(names: NamesDict, mods: ModsDict): Promise<{ paired: number }> {
+function pairCards(
+  usCards: readonly ParsedCard[],
+  krCards: readonly ParsedCard[],
+): Array<[ParsedCard, ParsedCard]> {
+  const pairs: Array<[ParsedCard, ParsedCard]> = [];
+  const sameLength = usCards.length === krCards.length;
+  const krQueues = new Map<string, ParsedCard[]>();
+
+  for (const kr of krCards) {
+    const q = krQueues.get(kr.slug);
+    if (q) q.push(kr);
+    else krQueues.set(kr.slug, [kr]);
+  }
+
+  for (let i = 0; i < usCards.length; i++) {
+    const us = usCards[i]!;
+    if (sameLength && krCards[i]?.slug === us.slug) {
+      pairs.push([us, krCards[i]!]);
+      continue;
+    }
+    const q = krQueues.get(us.slug);
+    if (q && q.length > 0) {
+      pairs.push([us, q.shift()!]);
+    }
+  }
+  return pairs;
+}
+
+const ITEM_MOD_CLASSES = [
+  'implicitMod',
+  'explicitMod',
+  'fracturedMod',
+  'craftedMod',
+  'enchantMod',
+  'utilityMod',
+] as const;
+
+const ITEM_DESC_CLASSES = ['descrText', 'secDescrText', 'fst-italic'] as const;
+
+function ingestCardModsAndDescriptions(
+  usBodyHtml: string,
+  krBodyHtml: string,
+  mods: ModsDict,
+  descriptions: DescriptionsDict,
+): void {
+  for (const cls of ITEM_MOD_CLASSES) {
+    const usMods = extractAllDivsByClass(usBodyHtml, cls);
+    const krMods = extractAllDivsByClass(krBodyHtml, cls);
+    if (usMods.length > 0 && usMods.length === krMods.length) {
+      for (let i = 0; i < usMods.length; i++) {
+        addPairedMultiLine(
+          stripHtml(usMods[i]!),
+          stripHtml(krMods[i]!),
+          mods.templates,
+          mods.exactLines,
+        );
+      }
+    }
+  }
+
+  const usProps = extractAllDivsByClass(usBodyHtml, 'property')
+    .map((d) => stripHtml(d))
+    .filter(Boolean);
+  const krProps = extractAllDivsByClass(krBodyHtml, 'property')
+    .map((d) => stripHtml(d))
+    .filter(Boolean);
+  if (usProps.length > 0 && usProps.length === krProps.length) {
+    for (let i = 0; i < usProps.length; i++) {
+      addPairedLine(usProps[i]!, krProps[i]!, mods.templates, mods.exactLines);
+    }
+  }
+
+  for (const cls of ITEM_DESC_CLASSES) {
+    const usDescs = extractAllDivsByClass(usBodyHtml, cls);
+    const krDescs = extractAllDivsByClass(krBodyHtml, cls);
+    if (usDescs.length > 0 && usDescs.length === krDescs.length) {
+      for (let i = 0; i < usDescs.length; i++) {
+        const en = stripHtml(usDescs[i]!);
+        const kr = stripHtml(krDescs[i]!);
+        addDescription(en, kr, descriptions);
+        addPairedMultiLine(en, kr, mods.templates, mods.exactLines);
+      }
+    }
+  }
+}
+
+async function syncUniqueItems(
+  names: NamesDict,
+  mods: ModsDict,
+  descriptions: DescriptionsDict,
+): Promise<{ paired: number }> {
   const [usHtml, krHtml] = await Promise.all([
     fetchText(`${POE2DB_ORIGIN}/us/Unique_item`),
     fetchText(`${POE2DB_ORIGIN}/kr/Unique_item`),
   ]);
 
-  const usCards = parseCards(usHtml);
-  const krMap = new Map(parseCards(krHtml).map((c) => [c.slug, c]));
+  const cardPairs = pairCards(parseCards(usHtml), parseCards(krHtml));
 
-  let paired = 0;
-  for (const us of usCards) {
-    const kr = krMap.get(us.slug);
-    if (!kr) continue;
-    paired++;
-
+  for (const [us, kr] of cardPairs) {
     const usName = us.bodyHtml.match(/<span class="uniqueName">([\s\S]*?)<\/span>/);
     const krName = kr.bodyHtml.match(/<span class="uniqueName">([\s\S]*?)<\/span>/);
     if (usName && krName) {
@@ -623,23 +807,69 @@ async function syncUniqueItems(names: NamesDict, mods: ModsDict): Promise<{ pair
       addName(names.exact, stripHtml(usType[1]!), stripHtml(krType[1]!));
     }
 
-    for (const cls of ['implicitMod', 'explicitMod'] as const) {
-      const usMods = extractAllDivsByClass(us.bodyHtml, cls);
-      const krMods = extractAllDivsByClass(kr.bodyHtml, cls);
-      if (usMods.length > 0 && usMods.length === krMods.length) {
-        for (let i = 0; i < usMods.length; i++) {
-          addPairedMultiLine(
-            stripHtml(usMods[i]!),
-            stripHtml(krMods[i]!),
-            mods.templates,
-            mods.exactLines,
-          );
-        }
-      }
-    }
+    ingestCardModsAndDescriptions(us.bodyHtml, kr.bodyHtml, mods, descriptions);
   }
 
-  return { paired };
+  return { paired: cardPairs.length };
+}
+
+const ITEM_CATEGORY_PAGES = [
+  'Augment',
+  'Rune',
+  'Soul_Core',
+  'Omen',
+  'Charms',
+  'Life_Flasks',
+  'Mana_Flasks',
+  'Waystones',
+  'Tablet',
+  'Jewels',
+  'Stackable_Currency',
+  'Liquid_Emotions',
+  'Essence',
+  'Catalysts',
+] as const;
+
+async function syncItemCategoryPages(
+  names: NamesDict,
+  mods: ModsDict,
+  descriptions: DescriptionsDict,
+): Promise<{ pages: number; pairedCards: number }> {
+  let pairedCards = 0;
+
+  await mapWithConcurrency(ITEM_CATEGORY_PAGES, CONCURRENCY, async (page) => {
+    let usHtml: string;
+    let krHtml: string;
+    try {
+      [usHtml, krHtml] = await Promise.all([
+        fetchText(`${POE2DB_ORIGIN}/us/${page}`),
+        fetchText(`${POE2DB_ORIGIN}/kr/${page}`),
+      ]);
+    } catch {
+      return;
+    }
+
+    const cardPairs = pairCards(parseCards(usHtml), parseCards(krHtml));
+    pairedCards += cardPairs.length;
+
+    for (const [us, kr] of cardPairs) {
+      const usUnique = us.bodyHtml.match(/<span class="uniqueName">([\s\S]*?)<\/span>/);
+      const krUnique = kr.bodyHtml.match(/<span class="uniqueName">([\s\S]*?)<\/span>/);
+      if (usUnique && krUnique) {
+        addName(names.exact, stripHtml(usUnique[1]!), stripHtml(krUnique[1]!));
+      } else {
+        const usTitle = us.bodyHtml.match(/<a\b[^>]*>([\s\S]*?)<\/a>/);
+        const krTitle = kr.bodyHtml.match(/<a\b[^>]*>([\s\S]*?)<\/a>/);
+        if (usTitle && krTitle) {
+          addName(names.exact, stripHtml(usTitle[1]!), stripHtml(krTitle[1]!));
+        }
+      }
+
+      ingestCardModsAndDescriptions(us.bodyHtml, kr.bodyHtml, mods, descriptions);
+    }
+  });
+
+  return { pages: ITEM_CATEGORY_PAGES.length, pairedCards };
 }
 
 function extractGemTags(bodyHtml: string): string[] {
@@ -707,14 +937,11 @@ async function syncGemPage(
     }
   }
 
-  const usCards = parseCards(usHtml);
-  const krMap = new Map(parseCards(krHtml).map((c) => [c.slug, c]));
+  const cardPairs = pairCards(parseCards(usHtml), parseCards(krHtml));
 
   let paired = 0;
-  for (const us of usCards) {
+  for (const [us, kr] of cardPairs) {
     if (us.bodyHtml.includes('class="uniqueName"')) continue;
-    const kr = krMap.get(us.slug);
-    if (!kr) continue;
     paired++;
 
     const usTitle = us.bodyHtml.match(/<a\b[^>]*>([\s\S]*?)<\/a>/);
@@ -830,6 +1057,38 @@ async function syncGemHoverEffects(
   return { fetched };
 }
 
+async function syncMonsterNames(names: NamesDict): Promise<{ paired: number }> {
+  const [usHtml, krHtml] = await Promise.all([
+    fetchText(`${POE2DB_ORIGIN}/us/Monster`),
+    fetchText(`${POE2DB_ORIGIN}/kr/Monster`),
+  ]);
+
+  const extractLinks = (html: string, lang: 'us' | 'kr'): Map<string, string> => {
+    const map = new Map<string, string>();
+    const re = new RegExp(`href="\\/${lang}\\/([^"?#\\/]+)"[^>]*>([^<]+)<\\/a>`, 'g');
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(html)) !== null) {
+      const slug = m[1]!;
+      const label = stripHtml(m[2]!);
+      if (slug && label && !map.has(slug)) {
+        map.set(slug, label);
+      }
+    }
+    return map;
+  };
+
+  const usMap = extractLinks(usHtml, 'us');
+  const krMap = extractLinks(krHtml, 'kr');
+  let paired = 0;
+  for (const [slug, en] of usMap) {
+    const kr = krMap.get(slug);
+    if (!kr || !hasKorean(kr)) continue;
+    addName(names.exact, en, kr);
+    paired++;
+  }
+  return { paired };
+}
+
 async function syncKeywords(
   names: NamesDict,
   descriptions: DescriptionsDict,
@@ -839,15 +1098,9 @@ async function syncKeywords(
     fetchText(`${POE2DB_ORIGIN}/kr/Keywords`),
   ]);
 
-  const usCards = parseCards(usHtml);
-  const krMap = new Map(parseCards(krHtml).map((c) => [c.slug, c]));
+  const cardPairs = pairCards(parseCards(usHtml), parseCards(krHtml));
 
-  let paired = 0;
-  for (const us of usCards) {
-    const kr = krMap.get(us.slug);
-    if (!kr) continue;
-    paired++;
-
+  for (const [us, kr] of cardPairs) {
     const usTitle = us.bodyHtml.match(/<a\b[^>]*>([\s\S]*?)<\/a>/);
     const krTitle = kr.bodyHtml.match(/<a\b[^>]*>([\s\S]*?)<\/a>/);
     if (usTitle && krTitle) {
@@ -864,7 +1117,7 @@ async function syncKeywords(
     }
   }
 
-  return { paired };
+  return { paired: cardPairs.length };
 }
 
 const NON_MOD_VIEW_KEYS = new Set(['baseitem', 'config', 'gen', 'opt']);
@@ -874,7 +1127,12 @@ function modFallbackKey(m: RawModEntry): string {
   return `${fam}|${m.Level ?? ''}|${m.DropChance ?? ''}`;
 }
 
-function pairModArrays(usArr: RawModEntry[], krArr: RawModEntry[], mods: ModsDict): number {
+function pairModArrays(
+  usArr: RawModEntry[],
+  krArr: RawModEntry[],
+  mods: ModsDict,
+  affixTarget?: Record<string, string>,
+): number {
   let paired = 0;
   const sameLength = usArr.length === krArr.length;
   const krFallbackMap = new Map<string, RawModEntry[]>();
@@ -907,12 +1165,26 @@ function pairModArrays(usArr: RawModEntry[], krArr: RawModEntry[], mods: ModsDic
 
     if (!kEntry || typeof kEntry.str !== 'string' || !kEntry.str) continue;
     addPairedMultiLine(stripHtml(u.str), stripHtml(kEntry.str), mods.templates, mods.exactLines);
+    if (
+      affixTarget &&
+      typeof u.Name === 'string' &&
+      typeof kEntry.Name === 'string' &&
+      u.Name.trim() &&
+      hasKorean(kEntry.Name)
+    ) {
+      addName(affixTarget, u.Name, kEntry.Name);
+    }
     paired++;
   }
   return paired;
 }
 
-async function syncModifiers(mods: ModsDict): Promise<{ pages: number; pairedMods: number }> {
+const MAGIC_AFFIX_PAGES = new Set(['Life_Flasks', 'Mana_Flasks', 'Charms']);
+
+async function syncModifiers(
+  names: NamesDict,
+  mods: ModsDict,
+): Promise<{ pages: number; pairedMods: number }> {
   const indexHtml = await fetchText(`${POE2DB_ORIGIN}/us/Modifiers`);
   const pages = [
     ...new Set([...indexHtml.matchAll(/href="\/us\/([^"#?]+)#ModifiersCalc"/g)].map((m) => m[1]!)),
@@ -928,12 +1200,18 @@ async function syncModifiers(mods: ModsDict): Promise<{ pages: number; pairedMod
     const krView = extractModsViewJson(krHtml);
     if (!usView || !krView) return;
 
+    const collectAffixes = MAGIC_AFFIX_PAGES.has(page);
     for (const [key, val] of Object.entries(usView)) {
       if (NON_MOD_VIEW_KEYS.has(key)) continue;
       if (!Array.isArray(val) || val.length === 0) continue;
       const krVal = krView[key];
       if (!Array.isArray(krVal) || krVal.length === 0) continue;
-      pairedMods += pairModArrays(val as RawModEntry[], krVal as RawModEntry[], mods);
+      pairedMods += pairModArrays(
+        val as RawModEntry[],
+        krVal as RawModEntry[],
+        mods,
+        collectAffixes && key === 'normal' ? names.terms : undefined,
+      );
     }
   });
 
@@ -972,8 +1250,13 @@ function seedCuratedEntries(names: NamesDict, mods: ModsDict): void {
     'flask:': '플라스크:',
     'jewel:': '주얼:',
     'bonded:': '결속:',
-    'local:': '로컬:',
-    'pseudo:': '합산:',
+    'local:': '지역:',
+    'pseudo:': '유사:',
+    'spectre:': '망령:',
+    'required:': '필수:',
+    'optional:': '선택:',
+    'range:': '사거리:',
+    'radius:': '반경:',
   };
 
   for (const [en, kr] of Object.entries(curatedPrefixes)) {
@@ -1206,40 +1489,47 @@ async function main(): Promise<void> {
   const mods: ModsDict = { exactLines: {}, templates: {}, prefixes: {} };
   const descriptions: DescriptionsDict = { exact: {}, templates: {} };
 
-  console.log('1/6 Syncing autocomplete catalog...');
+  console.log('1/7 Syncing autocomplete catalog...');
   const acStats = await syncAutocomplete(names);
   console.log(`    paired ${acStats.paired} autocomplete entries`);
 
-  console.log('2/6 Syncing passive, atlas & genesis skill trees...');
+  console.log('2/7 Syncing passive, atlas & genesis skill trees...');
   const treeStats = await syncSkillTrees(names, mods);
   console.log(
     `    poe2Version=${treeStats.poe2Version}, passiveNodes=${treeStats.passiveNodes}, atlasNodes=${treeStats.atlasNodes}, genesisNodes=${treeStats.genesisNodes}`,
   );
 
-  console.log('3/6 Syncing Unique_item, Skill/Support/Spirit/Lineage Gems, Keywords...');
+  console.log('3/7 Syncing Unique_item, Skill/Support/Spirit/Lineage Gems, Keywords...');
   const hoverPairs = new Map<string, [string, string]>();
-  const [uniqStats, skillStats, supportStats, spiritStats, lineageStats, kwStats] =
+  const [uniqStats, skillStats, supportStats, spiritStats, lineageStats, kwStats, monsterStats] =
     await Promise.all([
-      syncUniqueItems(names, mods),
+      syncUniqueItems(names, mods, descriptions),
       syncGemPage('Skill_Gems', names, mods, descriptions, hoverPairs),
       syncGemPage('Support_Gems', names, mods, descriptions, hoverPairs),
       syncGemPage('Spirit_Gems', names, mods, descriptions, hoverPairs),
       syncGemPage('Lineage_Supports', names, mods, descriptions, hoverPairs),
       syncKeywords(names, descriptions),
+      syncMonsterNames(names),
     ]);
   console.log(
-    `    uniques=${uniqStats.paired}, skillGems=${skillStats.paired}, supportGems=${supportStats.paired}, spiritGems=${spiritStats.paired}, lineage=${lineageStats.paired}, keywords=${kwStats.paired}`,
+    `    uniques=${uniqStats.paired}, skillGems=${skillStats.paired}, supportGems=${supportStats.paired}, spiritGems=${spiritStats.paired}, lineage=${lineageStats.paired}, keywords=${kwStats.paired}, monsters=${monsterStats.paired}`,
   );
 
-  console.log(`4/6 Syncing ${hoverPairs.size} gem tooltip hover caches...`);
+  console.log('4/7 Syncing Augment, Rune, Soul Core, Flask, Charm, Jewel & Currency pages...');
+  const itemCatStats = await syncItemCategoryPages(names, mods, descriptions);
+  console.log(
+    `    pages=${itemCatStats.pages}, pairedCards=${itemCatStats.pairedCards}`,
+  );
+
+  console.log(`5/7 Syncing ${hoverPairs.size} gem tooltip hover caches...`);
   const gemHoverStats = await syncGemHoverEffects(hoverPairs, mods, descriptions);
   console.log(`    fetched ${gemHoverStats.fetched} paired gem hover tooltips`);
 
-  console.log('5/6 Syncing all modifier pages...');
-  const modStats = await syncModifiers(mods);
+  console.log('6/7 Syncing all modifier pages...');
+  const modStats = await syncModifiers(names, mods);
   console.log(`    pages=${modStats.pages}, pairedMods=${modStats.pairedMods}`);
 
-  console.log('6/6 Seeding curated UI entries & applying custom overrides...');
+  console.log('7/7 Seeding curated UI entries & applying custom overrides...');
   seedCuratedEntries(names, mods);
   const overrideCount = applyCustomOverrides(names, mods, descriptions);
   console.log(`    applied ${overrideCount} custom overrides`);

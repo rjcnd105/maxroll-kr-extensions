@@ -19,7 +19,7 @@ interface FallbackRule {
 
 const MAX_FALLBACK_DEPTH = 2;
 
-const NUM_SRC = '(?:\\(\\s*-?\\d+(?:\\.\\d+)?\\s*-\\s*-?\\d+(?:\\.\\d+)?\\s*\\)|\\d+(?:\\.\\d+)?)';
+const NUM_SRC = '(?:\\(\\s*-?\\d+(?:\\.\\d+)?\\s*-\\s*-?\\d+(?:\\.\\d+)?\\s*\\)|\\d+(?:\\.\\d+)?|#)';
 const SNUM_SRC = `[+-]?${NUM_SRC}`;
 
 const BUILTIN_TERMS: Record<string, string> = {
@@ -47,6 +47,9 @@ const BUILTIN_TERMS: Record<string, string> = {
   int: '지능',
   intelligence: '지능',
   'all attributes': '모든 능력치',
+  'total attributes': '총 능력치',
+  'total resistance': '총 저항',
+  'total resistances': '총 저항',
 
   // Resources & Defenses
   life: '생명력',
@@ -73,6 +76,9 @@ const BUILTIN_TERMS: Record<string, string> = {
   'flask charges gained': '플라스크 충전 획득',
   'charm effect duration': '호신부 효과 지속시간',
   'flask effect duration': '플라스크 효과 지속시간',
+  'recovery rate': '회복 속도',
+  'amount recovered': '회복량',
+  'charges per use': '사용 1회당 충전 소모량',
 
   // Damage types & Resistances
   physical: '물리',
@@ -191,9 +197,13 @@ const BUILTIN_TERMS: Record<string, string> = {
   gloves: '장갑',
   boots: '장화',
   shield: '방패',
+  'tower shield': '거대 방패',
+  'crest shield': '문양 방패',
+  targe: '타지',
   focus: '집중구',
   quiver: '화살통',
   buckler: '버클러',
+  talisman: '부적',
   wand: '마법봉',
   staff: '지팡이',
   sceptre: '셉터',
@@ -298,6 +308,14 @@ const GEM_KIND_KR: Record<string, string> = {
   spirit: '정신력',
 };
 
+const RADIUS_SIZE_KR: Record<string, string> = {
+  small: '소형',
+  medium: '중형',
+  large: '대형',
+  'very large': '매우 대형',
+  massive: '거대',
+};
+
 export function createTermLookup(names: NamesDict | null): TermLookup {
   return (phrase: string): string | null => {
     const key = phrase.trim().toLowerCase();
@@ -330,7 +348,11 @@ function makeStrictResolver(lookupTerm: TermLookup): TermLookup {
   };
 }
 
-function translateRequiresSegments(hasColon: boolean, body: string): string | null {
+function translateRequiresSegments(
+  hasColon: boolean,
+  body: string,
+  resolve: TermLookup,
+): string | null {
   const parts = body.split(',');
   const out: string[] = [];
   let firstWasLevel = false;
@@ -352,6 +374,15 @@ function translateRequiresSegments(hasColon: boolean, body: string): string | nu
       if (!attrKr) return null;
       out.push(`${attrKr} ${attrMatch[1].trim()}`);
       continue;
+    }
+
+    // Weapon / item class requirement lists (e.g. "Requires: One Hand Sword, Two Hand Sword")
+    if (hasColon) {
+      const clsKr = resolve(part) ?? resolve(`${part}s`);
+      if (clsKr) {
+        out.push(clsKr);
+        continue;
+      }
     }
 
     return null;
@@ -385,10 +416,19 @@ function buildRules(): readonly FallbackRule[] {
     {
       name: 'prop-cost-resource',
       group: 'colon',
-      pattern: /^Cost:\s*(.+?)\s+(Mana|Life|Spirit)$/i,
+      pattern: /^Cost:\s*(.+)$/i,
       render: (m, resolve) => {
-        const res = resolve(m[2] ?? '');
-        return res ? `비용: ${res} ${m[1]}` : null;
+        const parts = (m[1] ?? '').split(',');
+        const out: string[] = [];
+        for (const rawPart of parts) {
+          const part = rawPart.trim();
+          const pm = /^(.+?)\s+(Mana|Life|Spirit)(\s+per second)?$/i.exec(part);
+          if (!pm?.[1] || !pm[2]) return null;
+          const res = resolve(pm[2]);
+          if (!res) return null;
+          out.push(pm[3] ? `초당 ${res} ${pm[1]}` : `${res} ${pm[1]}`);
+        }
+        return out.length > 0 ? `비용: ${out.join(', ')}` : null;
       },
     },
     {
@@ -400,7 +440,7 @@ function buildRules(): readonly FallbackRule[] {
     {
       name: 'prop-cooldown-time',
       group: 'colon',
-      pattern: /^Cooldown Time:\s*(.+?)\s*sec$/i,
+      pattern: /^Cooldown Time:\s*(.+?)\s*s(?:ec)?$/i,
       render: (m) => `재사용 대기시간: ${m[1]}초`,
     },
     {
@@ -412,13 +452,13 @@ function buildRules(): readonly FallbackRule[] {
     {
       name: 'prop-cast-time',
       group: 'colon',
-      pattern: /^Cast Time:\s*(.+?)\s*sec$/i,
+      pattern: /^Cast Time:\s*(.+?)\s*s(?:ec)?$/i,
       render: (m) => `시전 시간: ${m[1]}초`,
     },
     {
       name: 'prop-attack-time',
       group: 'colon',
-      pattern: /^Attack Time:\s*(.+?)\s*sec$/i,
+      pattern: /^Attack Time:\s*(.+?)\s*s(?:ec)?$/i,
       render: (m) => `공격 시간: ${m[1]}초`,
     },
     {
@@ -448,17 +488,18 @@ function buildRules(): readonly FallbackRule[] {
     {
       name: 'prop-grants-skill-level',
       group: 'colon',
-      pattern: /^Grants Skill:\s*Level\s+(\d+)\s+(.+)$/i,
+      pattern: /^Grants Skill:\s*(?:Level\s+(\d+)\s+)?(.+)$/i,
       render: (m, resolve) => {
         const rawSkill = (m[2] ?? '').trim();
+        const levelPrefix = m[1] ? `레벨 ${m[1]} ` : '';
         const direct = resolve(rawSkill);
-        if (direct) return `스킬 부여: 레벨 ${m[1]} ${direct}`;
+        if (direct) return `스킬 부여: ${levelPrefix}${direct}`;
         // Handle trailing "Minion" / "Skill" suffix (e.g. "Skeletal Warrior Minion")
         const suffixMatch = /^(.+?)\s+(Minion|Skill)$/i.exec(rawSkill);
         if (suffixMatch) {
           const base = resolve(suffixMatch[1] ?? '');
           const suf = resolve(suffixMatch[2] ?? '');
-          if (base && suf) return `스킬 부여: 레벨 ${m[1]} ${base} ${suf}`;
+          if (base && suf) return `스킬 부여: ${levelPrefix}${base} ${suf}`;
         }
         return null;
       },
@@ -467,8 +508,8 @@ function buildRules(): readonly FallbackRule[] {
       name: 'prop-support-requirements',
       group: 'colon',
       pattern: /^Support Requirements:\s*(.+)$/i,
-      render: (m) => {
-        const inner = translateRequiresSegments(true, m[1] ?? '');
+      render: (m, resolve) => {
+        const inner = translateRequiresSegments(true, m[1] ?? '', resolve);
         if (!inner) return null;
         return inner.replace(/^요구 사항:/, '보조 요구 사항:');
       },
@@ -477,7 +518,7 @@ function buildRules(): readonly FallbackRule[] {
       name: 'prop-requires-colon',
       group: 'colon',
       pattern: /^Requires:\s*(.+)$/i,
-      render: (m) => translateRequiresSegments(true, m[1] ?? ''),
+      render: (m, resolve) => translateRequiresSegments(true, m[1] ?? '', resolve),
     },
     {
       name: 'prop-stack-size',
@@ -490,8 +531,24 @@ function buildRules(): readonly FallbackRule[] {
       group: 'colon',
       pattern: /^([A-Za-z ]+?):\s*Item Level\s+(.+)$/i,
       render: (m, resolve) => {
-        const cls = resolve(m[1] ?? '');
+        const rawCls = (m[1] ?? '').trim();
+        const cls = resolve(rawCls) ?? resolve(`${rawCls}s`);
         return cls ? `${cls}: 아이템 레벨 ${m[2]}` : null;
+      },
+    },
+    {
+      name: 'prop-range',
+      group: 'colon',
+      pattern: /^Range:\s*(.+)$/i,
+      render: (m) => `사거리: ${m[1]}`,
+    },
+    {
+      name: 'prop-radius',
+      group: 'colon',
+      pattern: /^Radius:\s*(Small|Medium|Large|Very Large|Massive)(.*)$/i,
+      render: (m) => {
+        const sizeKr = ownString(RADIUS_SIZE_KR, (m[1] ?? '').toLowerCase());
+        return sizeKr ? `반경: ${sizeKr}${m[2] ?? ''}` : null;
       },
     },
     {
@@ -657,6 +714,15 @@ function buildRules(): readonly FallbackRule[] {
       },
     },
     {
+      name: 'mod-signed-pct-stat',
+      group: 'numeric',
+      pattern: new RegExp(`^([+-]${NUM_SRC})%\\s+(.+)$`, 'i'),
+      render: (m, resolve) => {
+        const stat = resolve(m[2] ?? '');
+        return stat ? `${stat} ${m[1]}%` : null;
+      },
+    },
+    {
       name: 'mod-signed-flat-stat',
       group: 'numeric',
       pattern: new RegExp(`^([+-]${NUM_SRC})\\s+(.+)$`, 'i'),
@@ -671,7 +737,43 @@ function buildRules(): readonly FallbackRule[] {
       name: 'prop-requires-bare',
       group: 'general',
       pattern: /^Requires\s+(.+)$/i,
-      render: (m) => translateRequiresSegments(false, m[1] ?? ''),
+      render: (m, resolve) => translateRequiresSegments(false, m[1] ?? '', resolve),
+    },
+    {
+      name: 'prop-recovers-over',
+      group: 'general',
+      pattern: new RegExp(
+        `^Recovers\\s+(${NUM_SRC})\\s+(Life|Mana|Energy Shield)\\s+over\\s+(${NUM_SRC})\\s+seconds?$`,
+        'i',
+      ),
+      render: (m, resolve) => {
+        const res = resolve(m[2] ?? '');
+        return res ? `${m[3]}초에 걸쳐 ${res} ${m[1]} 회복` : null;
+      },
+    },
+    {
+      name: 'prop-can-store-uses',
+      group: 'general',
+      pattern: new RegExp(`^Can Store\\s+(${NUM_SRC})\\s+Uses?$`, 'i'),
+      render: (m) => `최대 ${m[1]}회 충전 가능`,
+    },
+    {
+      name: 'mod-allocates-notable',
+      group: 'general',
+      pattern: /^Allocates\s+(.+)$/i,
+      render: (m, resolve) => {
+        const notable = resolve(m[1] ?? '');
+        return notable ? `${notable} 할당` : null;
+      },
+    },
+    {
+      name: 'mod-immune-to',
+      group: 'general',
+      pattern: /^Immune to\s+(.+)$/i,
+      render: (m, resolve) => {
+        const ailment = resolve(m[1] ?? '');
+        return ailment ? `${ailment}에 면역` : null;
+      },
     },
     {
       name: 'prop-use-from-level',
@@ -689,7 +791,7 @@ function buildRules(): readonly FallbackRule[] {
         if (!rawList) return null;
         const segments = rawList
           .split(/\s*,\s*|\s+or\s+/i)
-          .map((s) => s.replace(/^(?:an?|the)\s+/i, '').trim())
+          .map((s) => s.replace(/^(?:a\s+pair\s+of|an?|the)\s+/i, '').trim())
           .filter(Boolean);
         if (segments.length === 0) return null;
         const krSlots: string[] = [];
@@ -993,8 +1095,8 @@ export function getFallbackRuleCount(): number {
 }
 
 function isNumericLead(ch: number): boolean {
-  // '0'-'9' (48-57), '+' (43), '-' (45), '(' (40)
-  return (ch >= 48 && ch <= 57) || ch === 43 || ch === 45 || ch === 40;
+  // '0'-'9' (48-57), '+' (43), '-' (45), '(' (40), '#' (35)
+  return (ch >= 48 && ch <= 57) || ch === 43 || ch === 45 || ch === 40 || ch === 35;
 }
 
 function runBucket(

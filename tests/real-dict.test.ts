@@ -287,6 +287,107 @@ describe('Real poe2db.tw/kr/ dictionary end-to-end integration', () => {
         mode: 'mod',
         expectedSubstrings: ['2'],
       },
+      // Multi-slot prefixes, Stat Priority notes, magic flasks/charms, wrapped mods, utility/enchant/requirements
+      {
+        input: 'Wand or Staff: Gain 16% of Damage as Extra Cold Damage',
+        mode: 'mod',
+        expectedSubstrings: ['마법봉 또는 지팡이:', '16%', '냉기'],
+      },
+      {
+        input: '1. Pseudo +#% total Resistance',
+        mode: 'mod',
+        expectedSubstrings: ['1. ', '[유사]', '총 저항', '+#%'],
+      },
+      {
+        input: '1. Adds # to # Lightning Damage (local)',
+        mode: 'mod',
+        expectedSubstrings: ['1. ', '번개 피해', '(지역)'],
+      },
+      {
+        input: 'Catalysed Ultimate Life Flask of the Sylvan',
+        mode: 'name',
+        expectedSubstrings: ['촉진된', '생명력 플라스크', '시골숲'],
+      },
+      {
+        input: "Experimenter's Staunching Charm of the Chemist",
+        mode: 'name',
+        expectedSubstrings: ['실험자의', '호신부', '화학자'],
+      },
+      {
+        input: 'Spectre: Vaal Guard',
+        mode: 'name',
+        expectedSubstrings: ['망령:', '바알 수호병'],
+      },
+      {
+        input: 'Amphora Trap',
+        mode: 'name',
+        expectedSubstrings: ['항아리 덫'],
+      },
+      {
+        input: 'Recovers 1104 Life over 1.80 seconds',
+        mode: 'mod',
+        expectedSubstrings: ['1.80초', '생명력', '1104'],
+      },
+      {
+        input: 'Cost: 73 Mana, 61 Mana per second',
+        mode: 'mod',
+        expectedSubstrings: ['비용:', '마나 73', '초당 마나 61'],
+      },
+      {
+        input: 'Cooldown Time: 6.00s',
+        mode: 'mod',
+        expectedSubstrings: ['재사용 대기시간:', '6.00초'],
+      },
+      {
+        input: 'Requires: One Hand Sword, Two Hand Sword',
+        mode: 'mod',
+        expectedSubstrings: ['요구 사항:', '한손 검', '양손 검'],
+      },
+      {
+        input: 'Allocates Essence Infusion',
+        mode: 'mod',
+        expectedSubstrings: ['할당'],
+      },
+      {
+        input: 'Immune to Freeze',
+        mode: 'mod',
+        expectedSubstrings: ['동결', '면역'],
+      },
+      {
+        input: 'Require 2 fewer enemies to be Surrounded',
+        mode: 'mod',
+        expectedSubstrings: ['포위', '2'],
+      },
+      {
+        input:
+          'Regenerate Energy Shield equal to 2% of your Evasion Rating per second if you have lost a Ghost Shroud Recently',
+        mode: 'mod',
+        expectedSubstrings: ['유령 연막', '2%', '에너지 보호막'],
+      },
+      {
+        input:
+          'Supported Skills deal 30% more Attack Damage to enemies within 1 metre of you, scaling down to no bonus at 3.5 metres or further',
+        mode: 'mod',
+        expectedSubstrings: ['30%', '1미터', '3.5미터'],
+      },
+      {
+        input:
+          'Place into an empty Augment Socket in a pair of Boots to apply its effect to that item. Once socketed it cannot be retrieved but can be replaced by other Augment items.',
+        mode: 'mod',
+        expectedSubstrings: ['장화', '증강물 홈'],
+      },
+      {
+        input:
+          'Right click to drink. Can only hold charges while in belt. Refill at Wells or by killing monsters.',
+        mode: 'description',
+        expectedSubstrings: ['우클릭', '허리띠'],
+      },
+      {
+        input:
+          'Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.',
+        mode: 'description',
+        expectedSubstrings: ['주얼 슬롯'],
+      },
     ];
 
     for (const c of cases) {

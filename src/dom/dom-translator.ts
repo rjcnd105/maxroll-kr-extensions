@@ -48,9 +48,15 @@ export const TOOLTIP_SELECTOR_RULES: readonly SelectorRule[] = [
   { selector: '.poe2-itemPopup .poe2-craftedMod .poe2-lc', mode: 'mod' },
   { selector: '.poe2-itemPopup .poe2-enchantMod .poe2-lc', mode: 'mod' },
   { selector: '.poe2-itemPopup .poe2-runeMod .poe2-lc', mode: 'mod' },
+  { selector: '.poe2-itemPopup .poe2-utilityMod .poe2-lc', mode: 'mod' },
   { selector: '.poe2-itemPopup .poe2-buildPlannerPanel__level', mode: 'mod' },
   { selector: '.poe2-itemPopup .poe2-buildPlannerPanel__levelLabel', mode: 'mod' },
   { selector: '.poe2-itemPopup .poe2-buildPlannerPanel__levelValue', mode: 'mod' },
+  {
+    selector:
+      '.poe2-itemPopup .poe2-buildPlannerPanel__notes p, .poe2-itemPopup .poe2-buildPlannerPanel__notes li, .poe2-itemPopup .poe2-buildPlannerPanel__notes div, .poe2-itemPopup .poe2-buildPlannerPanel__notes h1, .poe2-itemPopup .poe2-buildPlannerPanel__notes h2, .poe2-itemPopup .poe2-buildPlannerPanel__notes h3, .poe2-itemPopup .poe2-buildPlannerPanel__notes h4',
+    mode: 'mod',
+  },
   { selector: '.poe2-itemPopup .poe2-buildPlannerPanel__notes', mode: 'mod' },
   { selector: '.poe2-gemPopup .poe2-category', mode: 'mod' },
   { selector: '.poe2-gemPopup .poe2-displayProperty .poe2-lc', mode: 'mod' },
@@ -84,7 +90,7 @@ export const IN_PAGE_SELECTOR_RULES: readonly SelectorRule[] = [
   { selector: '.poe2-base-item', mode: 'name' },
   { selector: '.poe2-unique-item', mode: 'name' },
   { selector: '.poe2-tag', mode: 'name' },
-  { selector: '.inline-layout_TooltipInline__atj3g > span:last-child', mode: 'name' },
+  { selector: '[class*="inline-layout_TooltipInline__"] > span:last-child', mode: 'name' },
   { selector: '[class*="skills-v2_name"] > div', mode: 'name' },
   { selector: '[class*="skills-v2_itemType"]', mode: 'mod' },
   { selector: '[class*="skills-v2_gem__"] > span:last-child', mode: 'name' },
@@ -98,6 +104,9 @@ export const IN_PAGE_CANDIDATE_SELECTOR = IN_PAGE_SELECTOR_RULES.map(
 ).join(', ');
 
 const BATCH_SIZE = 20;
+const BLOCK_CHILD_SELECTOR = 'p, li, div, ul, ol, h1, h2, h3, h4, table';
+const HANGING_WRAP_END_RE =
+  /(?:,|\b(?:to|of|for|with|and|or|from|in|on|at|by|as|a|an|the|after|before|if|when|while|that|which|your|its|their|has|have|is|are|be|no|not|uses|within|between|into|onto|under|over|through|without|against|unless|until|than))$/i;
 const SKIP_TAG_NAMES = new Set([
   'IMG',
   'SVG',
@@ -307,6 +316,7 @@ export class DomTranslator {
           count++;
         }
       }
+      count += this.translateWrappedModLines(tooltipEl);
     });
 
     const elapsed = performance.now() - t0;
@@ -494,6 +504,15 @@ export class DomTranslator {
           continue;
         }
 
+        // Skip notes/block wrappers that contain nested block children (we target inner blocks instead)
+        if (
+          (el.classList.contains('poe2-buildPlannerPanel__notes') ||
+            el.closest('.poe2-buildPlannerPanel__notes') !== null) &&
+          el.querySelector(BLOCK_CHILD_SELECTOR) !== null
+        ) {
+          continue;
+        }
+
         // Skip keywords already owned by a parent .poe2-lc line
         if (
           el.classList.contains('poe2-keyword') &&
@@ -592,20 +611,146 @@ export class DomTranslator {
       );
     }
 
-    // Single text-bearing child element next to icons (e.g., `<a><img/><span>Headhunter</span></a>`)
+    // Single text-bearing child element next to icons (e.g., `<a><img/><span>Headhunter</span></a>`
+    // or nested inline tooltip wrappers)
     if (nonEmptyDirect.length === 0 && nonIconChildren.length === 1) {
       const inner = nonIconChildren[0];
-      if (inner && inner.childElementCount === 0) {
-        return this.translateElementSync(inner, mode);
+      if (inner) {
+        if (inner.childElementCount === 0) {
+          return this.translateElementSync(inner, mode);
+        }
+        const innerNonIcons = Array.from(inner.children).filter(
+          (child) => !isIconOrEmptyElement(child),
+        );
+        if (
+          innerNonIcons.length === 1 &&
+          innerNonIcons[0] &&
+          innerNonIcons[0].childElementCount === 0
+        ) {
+          return this.translateElementSync(innerNonIcons[0], mode);
+        }
       }
     }
 
-    // Rich description block with inline spans (non-.poe2-lc)
-    if (mode === 'description' && el.childElementCount > 0) {
+    // Rich description block or planner notes block with <br> / inline spans (no nested block children)
+    if (
+      el.childElementCount > 0 &&
+      (mode === 'description' ||
+        ((el.classList.contains('poe2-buildPlannerPanel__notes') ||
+          el.closest('.poe2-buildPlannerPanel__notes') !== null) &&
+          el.querySelector(BLOCK_CHILD_SELECTOR) === null))
+    ) {
       return this.translateRichLine(el, mode, hadTitle, prevTitle);
     }
 
     return false;
+  }
+
+  /**
+   * Handles multi-line PoE2 explicit/implicit mods that Maxroll splits across
+   * consecutive sibling `.poe2-lc` elements mid-sentence (e.g. Close Combat II,
+   * Ambush cooldown reset). Joins only untranslated wrapped groups and backs up
+   * every touched sibling in RestoreStore for lossless Alt+K restore.
+   */
+  private translateWrappedModLines(tooltipEl: Element): number {
+    let translatedCount = 0;
+    const modGroups = tooltipEl.querySelectorAll('.poe2-explicitMod, .poe2-implicitMod');
+
+    for (const group of modGroups) {
+      const lines = Array.from(group.children).filter((child) =>
+        child.classList.contains('poe2-lc'),
+      );
+      if (lines.length < 2) continue;
+
+      let i = 0;
+      while (i < lines.length - 1) {
+        const first = lines[i]!;
+        if (this.restoreStore.isCurrentTranslation(first)) {
+          i++;
+          continue;
+        }
+        const firstText = normalizeText(readElementTextWithBreaks(first));
+        if (!firstText || !isTranslatableCandidate(firstText)) {
+          i++;
+          continue;
+        }
+
+        // Collect consecutive untranslated continuation siblings
+        const run: Element[] = [first];
+        const runTexts: string[] = [firstText];
+        let j = i + 1;
+        while (j < lines.length) {
+          const next = lines[j]!;
+          if (this.restoreStore.isCurrentTranslation(next)) break;
+          const nextText = normalizeText(readElementTextWithBreaks(next));
+          if (!nextText || !isTranslatableCandidate(nextText)) break;
+          const prevText = runTexts[runTexts.length - 1]!;
+          if (!/^[a-z0-9(]/.test(nextText) && !HANGING_WRAP_END_RE.test(prevText)) {
+            break;
+          }
+          run.push(next);
+          runTexts.push(nextText);
+          j++;
+        }
+
+        if (run.length < 2) {
+          i++;
+          continue;
+        }
+
+        const joined = runTexts.join(' ');
+        const translated = this.translator.translateSync(joined, 'mod');
+        if (translated === null || translated === joined) {
+          i = j;
+          continue;
+        }
+
+        // Apply full translation to the first line and clear continuation lines (all restorable)
+        const firstOrigNodes = Array.from(first.childNodes);
+        const firstTextBackups = getElementTextNodes(first).map((node) => ({
+          node,
+          orig: node.data,
+        }));
+        const hadTitle = first.hasAttribute('title');
+        const prevTitle = first.getAttribute('title');
+        first.textContent = translated;
+        this.applyTitleHint(first, joined, hadTitle);
+        this.restoreStore.save(first, {
+          originalText: joined,
+          translatedText: normalizeText(translated),
+          mode: 'mod',
+          originalChildNodes: firstOrigNodes,
+          childTextNodes: firstTextBackups,
+          hadTitle,
+          prevTitle,
+        });
+
+        for (let k = 1; k < run.length; k++) {
+          const cont = run[k]!;
+          const contOrigNodes = Array.from(cont.childNodes);
+          const contTextBackups = getElementTextNodes(cont).map((node) => ({
+            node,
+            orig: node.data,
+          }));
+          const contRaw = runTexts[k]!;
+          cont.textContent = '';
+          this.restoreStore.save(cont, {
+            originalText: contRaw,
+            translatedText: '',
+            mode: 'mod',
+            originalChildNodes: contOrigNodes,
+            childTextNodes: contTextBackups,
+            hadTitle: cont.hasAttribute('title'),
+            prevTitle: cont.getAttribute('title'),
+          });
+        }
+
+        translatedCount++;
+        i = j;
+      }
+    }
+
+    return translatedCount;
   }
 
   private translateLeafElement(

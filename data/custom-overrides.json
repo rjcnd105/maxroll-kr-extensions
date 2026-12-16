@@ -2,17 +2,36 @@
   "names": {
     "stat priority": "스탯 우선순위",
     "use from level": "사용 레벨",
-    "[press alt to inspect]": "[Alt 키를 눌러 자세히 보기]"
+    "[press alt to inspect]": "[Alt 키를 눌러 자세히 보기]",
+    "required:": "필수:",
+    "optional:": "선택:"
   },
   "terms": {},
   "exactLines": {
     "[press alt to inspect]": "[Alt 키를 눌러 자세히 보기]",
-    "selected option can be reallocated at any time": "선택한 옵션은 언제든지 재할당할 수 있습니다"
+    "selected option can be reallocated at any time": "선택한 옵션은 언제든지 재할당할 수 있습니다",
+    "stat priority": "스탯 우선순위",
+    "required:": "필수:",
+    "optional:": "선택:"
   },
-  "templates": {},
-  "prefixes": {},
+  "templates": {
+    "gain arcane surge for # seconds after spending a total of #% of your maximum mana on supported skills": "보조 대상 스킬에 최대 마나의 총 {1}% 소모 시 {0}초 동안 비전 쇄도 획득",
+    "lightning bolts strike the targets of your next # attack hits": "다음 {0}회 공격 명중 시 대상에게 번개 화살 낙하",
+    "possessed by spirit of the stag for # seconds on use": "사용 시 {0}초 동안 수사슴의 영혼에 빙의됨",
+    "increases and reductions to squire's maximum life instead apply to toughness at #% of their value": "종자의 생명력 최대치 증가 및 감소가 생명력이 아닌 강인함에 {0}% 수치로 적용",
+    "#% of armour also applies to elemental damage": "방어도의 {0}%가 원소 피해에도 적용",
+    "up to +# seconds to attack time based on distance travelled": "이동한 거리에 따라 공격 시간 최대 +{0}초",
+    "killing an enemy resets this skill's cooldown if it has no uses available, you are not in stealth and you are level # or below": "이 스킬의 사용 횟수가 없고 은신 중이 아니며 레벨이 {0} 이하일 때 적 처치 시 이 스킬의 재사용 대기시간이 초기화됨"
+  },
+  "prefixes": {
+    "spectre:": "망령:",
+    "required:": "필수:",
+    "optional:": "선택:"
+  },
   "descriptions": {
     "place into a skill's support gem socket in the skills panel to apply its effects to that skill. you cannot have multiple copies of the same support gem socketed at the same time.": "스킬 창에서 스킬의 보조 젬 홈에 삽입해서 젬의 효과를 해당 스킬에 적용합니다. 동일한 보조 젬을 여러 개 동시에 삽입할 수 없습니다.",
-    "place into an empty augment socket in a weapon or armour to apply its effect to that item. once socketed it cannot be retrieved but can be replaced by other augment items.": "무기 또는 방어구의 빈 증강물 홈에 장착해 해당 아이템에 효과를 적용합니다. 한 번 장착하면 회수할 수 없지만 다른 증강물 아이템으로 교체할 수 있습니다."
+    "place into an empty augment socket in a weapon or armour to apply its effect to that item. once socketed it cannot be retrieved but can be replaced by other augment items.": "무기 또는 방어구의 빈 증강물 홈에 장착해 해당 아이템에 효과를 적용합니다. 한 번 장착하면 회수할 수 없지만 다른 증강물 아이템으로 교체할 수 있습니다.",
+    "right click to drink. can only hold charges while in belt. refill at wells or by killing monsters.": "마시려면 우클릭하십시오. 허리띠에 장착 중일 때만 충전이 유지됩니다. 우물에서 충전하거나 몬스터를 처치해서 충전할 수 있습니다.",
+    "place into an allocated jewel socket on the passive skill tree. right click to remove from the socket.": "패시브 스킬 트리에서 포인트를 할당한 주얼 슬롯에 장착하십시오. 우클릭하면 슬롯에서 제거됩니다."
   }
 }

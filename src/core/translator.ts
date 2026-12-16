@@ -36,6 +36,74 @@ const LESS_RE = /\bless\b/g;
 const MORE_RE = /\bmore\b/g;
 const MINUS_HASH_RE = /-#/g;
 const PLUS_HASH_RE = /\+#/g;
+const LIST_NUMBER_PREFIX_RE = /^(\d+\.\s+)(.+)$/;
+const LOCAL_SUFFIX_RE = /^(.+?)\s*\(local\)$/i;
+const MULTI_SLOT_SPLIT_RE = /\s*,\s*|\s+or\s+/i;
+const UNIT_PLURAL_PAIRS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bsecond\b/g, 'seconds'],
+  [/\bseconds\b/g, 'second'],
+  [/\bmetre\b/g, 'metres'],
+  [/\bmetres\b/g, 'metre'],
+  [/\benemy\b/g, 'enemies'],
+  [/\benemies\b/g, 'enemy'],
+];
+
+function lookupDirectModTemplate(
+  skeleton: string,
+  templates: Record<string, string>,
+): string | null {
+  const direct =
+    ownString(templates, skeleton) ??
+    ownString(templates, `${skeleton}s`) ??
+    (skeleton.endsWith('s')
+      ? ownString(templates, skeleton.slice(0, -1))
+      : undefined);
+  if (direct !== undefined) {
+    return direct;
+  }
+
+  for (let i = 0; i < UNIT_PLURAL_PAIRS.length; i++) {
+    const [re, rep] = UNIT_PLURAL_PAIRS[i]!;
+    if (!re.test(skeleton)) continue;
+    re.lastIndex = 0;
+    const alt = skeleton.replace(re, rep);
+    const hit = ownString(templates, alt);
+    if (hit !== undefined) {
+      return hit;
+    }
+  }
+
+  return lookupPolarityFlip(skeleton, templates);
+}
+
+function lookupModTemplate(
+  skeleton: string,
+  templates: Record<string, string>,
+): { tpl: string; stripLeadingPlus: boolean } | null {
+  const direct = lookupDirectModTemplate(skeleton, templates);
+  if (direct !== null) {
+    return { tpl: direct, stripLeadingPlus: false };
+  }
+
+  // Maxroll Stat Priority / range lines often omit the leading '+' ("# to maximum Life", "(0-5) second to ...")
+  if (skeleton.startsWith('#')) {
+    const plusHit = lookupDirectModTemplate(`+${skeleton}`, templates);
+    if (plusHit !== null) {
+      return { tpl: plusHit, stripLeadingPlus: true };
+    }
+  }
+
+  return null;
+}
+
+function applyModTemplate(
+  tpl: string,
+  values: readonly string[],
+  stripLeadingPlus: boolean,
+): string {
+  const effectiveTpl = stripLeadingPlus ? tpl.replace(/\+(?=\{0\})/, '') : tpl;
+  return applyTemplate(effectiveTpl, values);
+}
 
 function countSpaces(s: string): number {
   let count = 0;
@@ -319,6 +387,117 @@ export class Poe2Translator {
     return result;
   }
 
+  private lookupSinglePrefix(segmentLower: string): string | undefined {
+    const seg = segmentLower.trim();
+    if (!seg) return undefined;
+    const withColon = `${seg}:`;
+    const direct =
+      ownString(this.mods?.prefixes, withColon) ??
+      ownString(this.mods?.prefixes, seg) ??
+      (seg.endsWith('s')
+        ? ownString(this.mods?.prefixes, `${seg.slice(0, -1)}:`) ??
+          ownString(this.mods?.prefixes, seg.slice(0, -1))
+        : undefined);
+    if (direct !== undefined) {
+      return direct.endsWith(':') ? direct.slice(0, -1) : direct;
+    }
+    if (seg.length <= 28 && this.names !== null) {
+      return (
+        ownString(this.names.exact, seg) ??
+        ownString(this.names.terms, seg) ??
+        (seg.endsWith('s')
+          ? ownString(this.names.exact, seg.slice(0, -1)) ??
+            ownString(this.names.terms, seg.slice(0, -1))
+          : undefined)
+      );
+    }
+    return undefined;
+  }
+
+  private resolveColonPrefix(withoutColon: string): string | undefined {
+    const single = this.lookupSinglePrefix(withoutColon);
+    if (single !== undefined) {
+      return `${single}:`;
+    }
+    if (
+      withoutColon.length <= 64 &&
+      (withoutColon.includes(' or ') || withoutColon.includes(', '))
+    ) {
+      const parts = withoutColon
+        .split(MULTI_SLOT_SPLIT_RE)
+        .map((p) => p.trim())
+        .filter(Boolean);
+      if (parts.length >= 2 && parts.length <= 4) {
+        const krParts: string[] = [];
+        for (const p of parts) {
+          const hit = this.lookupSinglePrefix(p);
+          if (hit === undefined) return undefined;
+          krParts.push(hit);
+        }
+        const joined =
+          krParts.length === 2
+            ? `${krParts[0]} 또는 ${krParts[1]}`
+            : `${krParts.slice(0, -1).join(', ')} 또는 ${krParts[krParts.length - 1]}`;
+        return `${joined}:`;
+      }
+    }
+    return undefined;
+  }
+
+  private resolveMagicItemName(lower: string): string | null {
+    if (
+      this.names === null ||
+      !lower.includes(' ') ||
+      lower.includes(':') ||
+      lower.includes('\n') ||
+      DIGIT_RE.test(lower)
+    ) {
+      return null;
+    }
+
+    let stem = lower;
+    let krSuffix: string | undefined;
+    const ofIdx = lower.indexOf(' of ');
+    if (ofIdx > 0) {
+      const candidateSuffix = lower.slice(ofIdx + 1);
+      const suffixHit = ownString(this.names.terms, candidateSuffix);
+      if (suffixHit !== undefined) {
+        krSuffix = suffixHit;
+        stem = lower.slice(0, ofIdx);
+      }
+    }
+
+    if (krSuffix !== undefined && (stem.endsWith('flask') || stem.endsWith('charm'))) {
+      const directBase = ownString(this.names.exact, stem);
+      if (directBase !== undefined) {
+        return `${directBase} ${krSuffix}`;
+      }
+    }
+
+    // Try 1-word (and 2-word) prefix + exact Flask/Charm base item name
+    let spIdx = stem.indexOf(' ');
+    let attempts = 0;
+    while (spIdx > 0 && attempts < 2) {
+      const prefixPart = stem.slice(0, spIdx);
+      const basePart = stem.slice(spIdx + 1);
+      if (basePart.endsWith('flask') || basePart.endsWith('charm')) {
+        const krPrefix = ownString(this.names.terms, prefixPart);
+        if (krPrefix !== undefined) {
+          const krBase = ownString(this.names.exact, basePart);
+          if (krBase !== undefined) {
+            return krSuffix !== undefined
+              ? `${krPrefix} ${krBase} ${krSuffix}`
+              : `${krPrefix} ${krBase}`;
+          }
+        }
+      }
+      spIdx = stem.indexOf(' ', spIdx + 1);
+      attempts++;
+    }
+
+    return null;
+  }
+
   private resolveNormalized(
     norm: string,
     mode: TranslationMode,
@@ -326,7 +505,7 @@ export class Poe2Translator {
   ): string | null {
     const lower = norm.toLowerCase();
 
-    // 1. Exact name lookup (with possessive "'s" and plural "s" fallback for inline guide prose)
+    // 1. Exact name lookup (with possessive "'s", plural "s", "Spectre: X", and magic item affix fallback)
     const exactName = ownString(this.names?.exact, lower);
     if (exactName !== undefined) {
       return exactName;
@@ -343,12 +522,58 @@ export class Poe2Translator {
           return singularKr;
         }
       }
+
+      if (lower.startsWith('spectre:') && depth < MAX_RECURSION_DEPTH) {
+        const rest = norm.slice(8).trim();
+        if (rest) {
+          const restKr =
+            ownString(this.names.exact, rest.toLowerCase()) ??
+            this.resolveNormalized(rest, 'name', depth + 1);
+          if (restKr !== null) {
+            return `망령: ${restKr}`;
+          }
+        }
+      }
+
+      const magicKr = this.resolveMagicItemName(lower);
+      if (magicKr !== null) {
+        return magicKr;
+      }
+    }
+
+    // 1b. Maxroll Stat Priority list prefix ("1. ...") and trailing "(local)" wrapper
+    if (mode !== 'name' && depth < MAX_RECURSION_DEPTH) {
+      const listMatch = LIST_NUMBER_PREFIX_RE.exec(norm);
+      if (listMatch?.[1] && listMatch[2]) {
+        const inner = this.resolveNormalized(listMatch[2].trim(), mode, depth + 1);
+        if (inner !== null) {
+          return `${listMatch[1]}${inner}`;
+        }
+      }
+
+      const localMatch = LOCAL_SUFFIX_RE.exec(norm);
+      if (localMatch?.[1]) {
+        const inner = this.resolveNormalized(localMatch[1].trim(), mode, depth + 1);
+        if (inner !== null) {
+          return `${inner} (지역)`;
+        }
+      }
     }
 
     let skeletonResult: { skeleton: string; values: string[] } | null = null;
     const getSkeleton = () => {
       if (skeletonResult === null) {
-        skeletonResult = extractSkeletonFromLower(lower);
+        const extracted = extractSkeletonFromLower(lower);
+        // Support literal '#' placeholders in Maxroll Stat Priority notes ("# to maximum Life", "Adds # to # Fire Damage")
+        if (extracted.values.length === 0 && extracted.skeleton.includes('#')) {
+          const hashes = extracted.skeleton.match(/#/g);
+          skeletonResult = {
+            skeleton: extracted.skeleton,
+            values: hashes ? hashes.map(() => '#') : extracted.values,
+          };
+        } else {
+          skeletonResult = extracted;
+        }
       }
       return skeletonResult;
     };
@@ -361,38 +586,22 @@ export class Poe2Translator {
       }
 
       if (lower.endsWith(':')) {
-        const barePrefix =
-          ownString(this.mods.prefixes, lower) ??
-          ownString(this.mods.prefixes, lower.slice(0, -1).trim());
+        const barePrefix = this.resolveColonPrefix(lower.slice(0, -1).trim());
         if (barePrefix !== undefined) {
-          return barePrefix.endsWith(':') ? barePrefix : `${barePrefix}:`;
+          return barePrefix;
         }
       }
 
       if (depth < MAX_RECURSION_DEPTH) {
         const colonIdx = norm.indexOf(':');
         if (colonIdx > 0 && colonIdx < norm.length - 1) {
-          const withColon = lower.slice(0, colonIdx + 1).trim();
           const withoutColon = lower.slice(0, colonIdx).trim();
-          const krPrefixRaw =
-            ownString(this.mods.prefixes, withColon) ??
-            ownString(this.mods.prefixes, withoutColon) ??
-            (withoutColon.endsWith('s')
-              ? ownString(this.mods.prefixes, `${withoutColon.slice(0, -1)}:`) ??
-                ownString(this.mods.prefixes, withoutColon.slice(0, -1))
-              : undefined) ??
-            (withoutColon.length <= 28
-              ? ownString(this.names?.exact, withoutColon) ??
-                ownString(this.names?.terms, withoutColon)
-              : undefined);
-          if (krPrefixRaw !== undefined) {
+          const krPrefix = this.resolveColonPrefix(withoutColon);
+          if (krPrefix !== undefined) {
             const rest = norm.slice(colonIdx + 1).trim();
             if (rest) {
               const krRest = this.resolveNormalized(rest, mode, depth + 1);
               if (krRest !== null) {
-                const krPrefix = krPrefixRaw.endsWith(':')
-                  ? krPrefixRaw
-                  : `${krPrefixRaw}:`;
                 return `${krPrefix} ${krRest}`;
               }
             }
@@ -401,19 +610,9 @@ export class Poe2Translator {
       }
 
       const { skeleton, values } = getSkeleton();
-      const modTpl =
-        ownString(this.mods.templates, skeleton) ??
-        ownString(this.mods.templates, `${skeleton}s`) ??
-        (skeleton.endsWith('s')
-          ? ownString(this.mods.templates, skeleton.slice(0, -1))
-          : undefined);
-      if (modTpl !== undefined) {
-        return applyTemplate(modTpl, values);
-      }
-
-      const flippedTpl = lookupPolarityFlip(skeleton, this.mods.templates);
-      if (flippedTpl !== null) {
-        return applyTemplate(flippedTpl, values);
+      const modHit = lookupModTemplate(skeleton, this.mods.templates);
+      if (modHit !== null) {
+        return applyModTemplate(modHit.tpl, values, modHit.stripLeadingPlus);
       }
     }
 
@@ -442,9 +641,17 @@ export class Poe2Translator {
       }
     }
 
-    // 5. Multi-clause split on "\n" or " / "
+    // 5. Multi-clause split on "\n" (trying mid-sentence wrap join first) or " / "
     if (mode !== 'name' && depth < MAX_RECURSION_DEPTH) {
       if (norm.indexOf('\n') !== -1) {
+        const collapsed = norm.replace(/\s*\n\s*/g, ' ').trim();
+        if (collapsed && collapsed !== norm) {
+          const joinedHit = this.resolveNormalized(collapsed, mode, depth + 1);
+          if (joinedHit !== null) {
+            return joinedHit;
+          }
+        }
+
         const lines = norm.split('\n');
         let anyTranslated = false;
         const out = lines.map((line) => {
