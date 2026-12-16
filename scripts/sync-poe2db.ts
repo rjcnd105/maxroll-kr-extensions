@@ -177,7 +177,7 @@ function addPairedLine(
   }
 
   const krTokens = extractTokens(kr);
-  if (enTokens.length !== krTokens.length) return;
+  if (krTokens.length < enTokens.length) return;
 
   const usedEn = new Array<boolean>(enTokens.length).fill(false);
   const krToEnIdx = new Array<number>(krTokens.length).fill(-1);
@@ -207,15 +207,23 @@ function addPairedLine(
     }
   }
 
-  // Reject misaligned numeric pairs where values do not correspond.
-  if (krToEnIdx.some((idx) => idx === -1)) return;
+  // Every EN token must map to a KR token. Extra unmatched KR tokens are allowed
+  // only when they are literal "1" (Korean rendering of English "a"/"an").
+  if (usedEn.some((u) => !u)) return;
+  for (let ki = 0; ki < krTokens.length; ki++) {
+    if (krToEnIdx[ki] === -1 && canonicalToken(krTokens[ki]!.value) !== '1') {
+      return;
+    }
+  }
 
-  // Replace KR tokens right-to-left using exact match spans.
+  // Replace matched KR tokens right-to-left using exact match spans.
   let krTemplate = kr;
   for (let ki = krTokens.length - 1; ki >= 0; ki--) {
+    const enIdx = krToEnIdx[ki]!;
+    if (enIdx === -1) continue;
     const tok = krTokens[ki]!;
     krTemplate =
-      krTemplate.slice(0, tok.start) + `{${krToEnIdx[ki]}}` + krTemplate.slice(tok.end);
+      krTemplate.slice(0, tok.start) + `{${enIdx}}` + krTemplate.slice(tok.end);
   }
 
   const skeleton = en.replace(NUM_TOKEN_RE, '#').toLowerCase();
@@ -513,7 +521,7 @@ function extractBracketMap(stats: readonly string[]): Map<string, string> {
 async function syncSkillTrees(
   names: NamesDict,
   mods: ModsDict,
-): Promise<{ poe2Version: string; passiveNodes: number; atlasNodes: number }> {
+): Promise<{ poe2Version: string; passiveNodes: number; atlasNodes: number; genesisNodes: number }> {
   const pstHtml = await fetchText(`${POE2DB_ORIGIN}/kr/passive-skill-tree/`);
   const pstJsMatch = pstHtml.match(
     /(?:https?:\/\/[^"']+|\/[^"']+)passive-skill-tree-canvas\.[^"']+\.js/,
@@ -526,11 +534,17 @@ async function syncSkillTrees(
   const verMatch = pstJs.match(/poe2version\s*:\s*["']([^"']+)["']/);
   const poe2Version = verMatch?.[1] ?? '1.0';
 
-  const [pstUs, pstKr, atlasUs, atlasKr] = await Promise.all([
+  const [pstUs, pstKr, atlasUs, atlasKr, genesisUs, genesisKr] = await Promise.all([
     fetchJson<TreeData>(`${POE2DB_ORIGIN}/data/passive-skill-tree/${poe2Version}/data_us.json`),
     fetchJson<TreeData>(`${POE2DB_ORIGIN}/data/passive-skill-tree/${poe2Version}/data_kr.json`),
     fetchJson<TreeData>(`${POE2DB_ORIGIN}/data/atlas-skill-tree/${poe2Version}/data_us.json`),
     fetchJson<TreeData>(`${POE2DB_ORIGIN}/data/atlas-skill-tree/${poe2Version}/data_kr.json`),
+    fetchJson<TreeData>(`${POE2DB_ORIGIN}/data/the-genesis-tree/${poe2Version}/data_us.json`).catch(
+      () => null,
+    ),
+    fetchJson<TreeData>(`${POE2DB_ORIGIN}/data/the-genesis-tree/${poe2Version}/data_kr.json`).catch(
+      () => null,
+    ),
   ]);
 
   const ingestTree = (usTree: TreeData, krTree: TreeData): number => {
@@ -574,7 +588,8 @@ async function syncSkillTrees(
 
   const passiveNodes = ingestTree(pstUs, pstKr);
   const atlasNodes = ingestTree(atlasUs, atlasKr);
-  return { poe2Version, passiveNodes, atlasNodes };
+  const genesisNodes = genesisUs && genesisKr ? ingestTree(genesisUs, genesisKr) : 0;
+  return { poe2Version, passiveNodes, atlasNodes, genesisNodes };
 }
 
 interface ParsedCard {
@@ -664,16 +679,49 @@ function extractGemDescription(bodyHtml: string): string {
   return stripHtml(removeChildDivs(bodyHtml));
 }
 
+type GemListPage = 'Skill_Gems' | 'Support_Gems' | 'Spirit_Gems' | 'Lineage_Supports';
+
+function extractGemHoverMap(html: string): Map<string, string> {
+  const map = new Map<string, string>();
+  const re =
+    /data-hover="(https:\/\/cdn\.poe2db\.tw\/cache2\/(?:us|kr)\/Poe_Data_GemEffects_hover\/[^"]+)"[^>]*href="(?:\/(?:us|kr)\/)?([^"?#]+)"/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const url = m[1]!;
+    const slug = m[2]!;
+    if (!map.has(slug)) {
+      map.set(slug, url);
+    }
+  }
+  return map;
+}
+
+function cleanGemHoverModHtml(fragment: string): string {
+  return fragment
+    .replace(/<span[^>]*class="[^"]*secondary collapse[^"]*"[^>]*>[\s\S]*?<\/span>/gi, '')
+    .replace(/<a[^>]*class="[^"]*fa-circle-info[^"]*"[^>]*>[\s\S]*?<\/a>/gi, '');
+}
+
 async function syncGemPage(
-  page: 'Skill_Gems' | 'Support_Gems',
+  page: GemListPage,
   names: NamesDict,
   mods: ModsDict,
   descriptions: DescriptionsDict,
+  hoverPairs: Map<string, [string, string]>,
 ): Promise<{ paired: number }> {
   const [usHtml, krHtml] = await Promise.all([
     fetchText(`${POE2DB_ORIGIN}/us/${page}`),
     fetchText(`${POE2DB_ORIGIN}/kr/${page}`),
   ]);
+
+  const usHovers = extractGemHoverMap(usHtml);
+  const krHovers = extractGemHoverMap(krHtml);
+  for (const [slug, usUrl] of usHovers) {
+    const krUrl = krHovers.get(slug);
+    if (krUrl) {
+      hoverPairs.set(`${usUrl}|${krUrl}`, [usUrl, krUrl]);
+    }
+  }
 
   const usCards = parseCards(usHtml);
   const krMap = new Map(parseCards(krHtml).map((c) => [c.slug, c]));
@@ -723,6 +771,79 @@ async function syncGemPage(
   }
 
   return { paired };
+}
+
+async function syncGemHoverEffects(
+  hoverPairs: Map<string, [string, string]>,
+  mods: ModsDict,
+  descriptions: DescriptionsDict,
+): Promise<{ fetched: number }> {
+  const pairs = Array.from(hoverPairs.values());
+  let fetched = 0;
+
+  await mapWithConcurrency(pairs, 16, async ([usUrl, krUrl]) => {
+    let usHtml: string;
+    let krHtml: string;
+    try {
+      [usHtml, krHtml] = await Promise.all([fetchText(usUrl), fetchText(krUrl)]);
+    } catch {
+      return;
+    }
+    fetched++;
+
+    for (const cls of [
+      'explicitMod',
+      'implicitMod',
+      'qualityMod',
+      'secondaryQualityMod',
+      'quality-text',
+    ] as const) {
+      const usDivs = extractAllDivsByClass(usHtml, cls)
+        .map((d) => stripHtml(cleanGemHoverModHtml(d)))
+        .filter(Boolean);
+      const krDivs = extractAllDivsByClass(krHtml, cls)
+        .map((d) => stripHtml(cleanGemHoverModHtml(d)))
+        .filter(Boolean);
+      if (usDivs.length > 0 && usDivs.length === krDivs.length) {
+        for (let i = 0; i < usDivs.length; i++) {
+          addPairedMultiLine(usDivs[i]!, krDivs[i]!, mods.templates, mods.exactLines);
+        }
+      }
+    }
+
+    const usProps = extractAllDivsByClass(usHtml, 'property')
+      .map((d) => stripHtml(d))
+      .filter((t) => t.includes(':'));
+    const krProps = extractAllDivsByClass(krHtml, 'property')
+      .map((d) => stripHtml(d))
+      .filter((t) => t.includes(':'));
+    if (usProps.length > 0 && usProps.length === krProps.length) {
+      for (let i = 0; i < usProps.length; i++) {
+        addPairedLine(usProps[i]!, krProps[i]!, mods.templates, mods.exactLines);
+      }
+    }
+
+    const usSec = extractAllDivsByClass(usHtml, 'secDescrText');
+    const krSec = extractAllDivsByClass(krHtml, 'secDescrText');
+    if (usSec.length > 0 && usSec.length === krSec.length) {
+      for (let i = 0; i < usSec.length; i++) {
+        addDescription(stripHtml(usSec[i]!), stripHtml(krSec[i]!), descriptions);
+      }
+    }
+
+    const usFooters = extractAllDivsByClass(usHtml, 'fst-italic');
+    const krFooters = extractAllDivsByClass(krHtml, 'fst-italic');
+    if (usFooters.length > 0 && usFooters.length === krFooters.length) {
+      for (let i = 0; i < usFooters.length; i++) {
+        const en = stripHtml(usFooters[i]!);
+        const kr = stripHtml(krFooters[i]!);
+        addDescription(en, kr, descriptions);
+        addPairedMultiLine(en, kr, mods.templates, mods.exactLines);
+      }
+    }
+  });
+
+  return { fetched };
 }
 
 async function syncKeywords(
@@ -1101,32 +1222,40 @@ async function main(): Promise<void> {
   const mods: ModsDict = { exactLines: {}, templates: {}, prefixes: {} };
   const descriptions: DescriptionsDict = { exact: {}, templates: {} };
 
-  console.log('1/5 Syncing autocomplete catalog...');
+  console.log('1/6 Syncing autocomplete catalog...');
   const acStats = await syncAutocomplete(names);
   console.log(`    paired ${acStats.paired} autocomplete entries`);
 
-  console.log('2/5 Syncing passive & atlas skill trees...');
+  console.log('2/6 Syncing passive, atlas & genesis skill trees...');
   const treeStats = await syncSkillTrees(names, mods);
   console.log(
-    `    poe2Version=${treeStats.poe2Version}, passiveNodes=${treeStats.passiveNodes}, atlasNodes=${treeStats.atlasNodes}`,
+    `    poe2Version=${treeStats.poe2Version}, passiveNodes=${treeStats.passiveNodes}, atlasNodes=${treeStats.atlasNodes}, genesisNodes=${treeStats.genesisNodes}`,
   );
 
-  console.log('3/5 Syncing Unique_item, Skill_Gems, Support_Gems, Keywords...');
-  const [uniqStats, skillStats, supportStats, kwStats] = await Promise.all([
-    syncUniqueItems(names, mods),
-    syncGemPage('Skill_Gems', names, mods, descriptions),
-    syncGemPage('Support_Gems', names, mods, descriptions),
-    syncKeywords(names, descriptions),
-  ]);
+  console.log('3/6 Syncing Unique_item, Skill/Support/Spirit/Lineage Gems, Keywords...');
+  const hoverPairs = new Map<string, [string, string]>();
+  const [uniqStats, skillStats, supportStats, spiritStats, lineageStats, kwStats] =
+    await Promise.all([
+      syncUniqueItems(names, mods),
+      syncGemPage('Skill_Gems', names, mods, descriptions, hoverPairs),
+      syncGemPage('Support_Gems', names, mods, descriptions, hoverPairs),
+      syncGemPage('Spirit_Gems', names, mods, descriptions, hoverPairs),
+      syncGemPage('Lineage_Supports', names, mods, descriptions, hoverPairs),
+      syncKeywords(names, descriptions),
+    ]);
   console.log(
-    `    uniques=${uniqStats.paired}, skillGems=${skillStats.paired}, supportGems=${supportStats.paired}, keywords=${kwStats.paired}`,
+    `    uniques=${uniqStats.paired}, skillGems=${skillStats.paired}, supportGems=${supportStats.paired}, spiritGems=${spiritStats.paired}, lineage=${lineageStats.paired}, keywords=${kwStats.paired}`,
   );
 
-  console.log('4/5 Syncing all modifier pages...');
+  console.log(`4/6 Syncing ${hoverPairs.size} gem tooltip hover caches...`);
+  const gemHoverStats = await syncGemHoverEffects(hoverPairs, mods, descriptions);
+  console.log(`    fetched ${gemHoverStats.fetched} paired gem hover tooltips`);
+
+  console.log('5/6 Syncing all modifier pages...');
   const modStats = await syncModifiers(mods);
   console.log(`    pages=${modStats.pages}, pairedMods=${modStats.pairedMods}`);
 
-  console.log('5/5 Seeding curated UI entries & applying custom overrides...');
+  console.log('6/6 Seeding curated UI entries & applying custom overrides...');
   seedCuratedEntries(names, mods);
   const overrideCount = applyCustomOverrides(names, mods, descriptions);
   console.log(`    applied ${overrideCount} custom overrides`);

@@ -390,7 +390,12 @@ export class Poe2Translator {
       }
 
       const { skeleton, values } = getSkeleton();
-      const modTpl = ownGet(this.mods.templates, skeleton);
+      const modTpl =
+        ownGet(this.mods.templates, skeleton) ??
+        ownGet(this.mods.templates, `${skeleton}s`) ??
+        (skeleton.endsWith('s')
+          ? ownGet(this.mods.templates, skeleton.slice(0, -1))
+          : undefined);
       if (modTpl !== undefined) {
         return applyTemplate(modTpl, values);
       }

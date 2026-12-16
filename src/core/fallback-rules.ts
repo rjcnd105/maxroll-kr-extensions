@@ -9,6 +9,7 @@ interface FallbackRule {
   readonly name: string;
   readonly group: FallbackGroup;
   readonly pattern: RegExp;
+  readonly allowNonKorean?: boolean;
   readonly render: (
     match: RegExpMatchArray,
     resolve: TermLookup,
@@ -35,6 +36,8 @@ const BUILTIN_TERMS: Record<string, string> = {
   duelist: '듀얼리스트',
   shadow: '섀도우',
   templar: '템플러',
+  occult: '오컬트',
+  primal: '원시',
 
   // Attributes
   str: '힘',
@@ -432,6 +435,34 @@ function buildRules(): readonly FallbackRule[] {
       render: (m) => `추가 피해 효율: ${m[1]}`,
     },
     {
+      name: 'prop-grants-skill-level',
+      group: 'colon',
+      pattern: /^Grants Skill:\s*Level\s+(\d+)\s+(.+)$/i,
+      render: (m, resolve) => {
+        const rawSkill = (m[2] ?? '').trim();
+        const direct = resolve(rawSkill);
+        if (direct) return `스킬 부여: 레벨 ${m[1]} ${direct}`;
+        // Handle trailing "Minion" / "Skill" suffix (e.g. "Skeletal Warrior Minion")
+        const suffixMatch = /^(.+?)\s+(Minion|Skill)$/i.exec(rawSkill);
+        if (suffixMatch) {
+          const base = resolve(suffixMatch[1] ?? '');
+          const suf = resolve(suffixMatch[2] ?? '');
+          if (base && suf) return `스킬 부여: 레벨 ${m[1]} ${base} ${suf}`;
+        }
+        return null;
+      },
+    },
+    {
+      name: 'prop-support-requirements',
+      group: 'colon',
+      pattern: /^Support Requirements:\s*(.+)$/i,
+      render: (m) => {
+        const inner = translateRequiresSegments(true, m[1] ?? '');
+        if (!inner) return null;
+        return inner.replace(/^요구 사항:/, '보조 요구 사항:');
+      },
+    },
+    {
       name: 'prop-requires-colon',
       group: 'colon',
       pattern: /^Requires:\s*(.+)$/i,
@@ -532,6 +563,13 @@ function buildRules(): readonly FallbackRule[] {
     },
 
     // --- Numeric-leading PoE2 mod grammar rules ---
+    {
+      name: 'prop-level-range',
+      group: 'numeric',
+      allowNonKorean: true,
+      pattern: /^(\d+)\s+to\s+(\d+)$/i,
+      render: (m) => `${m[1]}~${m[2]}`,
+    },
     {
       name: 'mod-pct-to-stat',
       group: 'numeric',
@@ -819,6 +857,15 @@ function buildRules(): readonly FallbackRule[] {
       },
     },
     {
+      name: 'mod-supported-skills-clause',
+      group: 'general',
+      pattern: /^Supported Skills\s+(?:have|deal|gain)\s+(.+)$/i,
+      render: (m, _resolve, recurse) => {
+        const inner = recurse(m[1] ?? '');
+        return inner ? `보조 대상 스킬의 ${inner}` : null;
+      },
+    },
+    {
       name: 'mod-tagged-skills-have',
       group: 'general',
       pattern: /^(.+?)\s+Skills\s+have\s+(.+)$/i,
@@ -905,7 +952,7 @@ function runBucket(
     const match = rule.pattern.exec(text);
     if (match === null) continue;
     const rendered = rule.render(match, resolve, recurse);
-    if (rendered !== null && hasKorean(rendered)) {
+    if (rendered !== null && (rule.allowNonKorean || hasKorean(rendered))) {
       return rendered;
     }
   }

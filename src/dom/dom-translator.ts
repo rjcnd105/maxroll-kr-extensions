@@ -50,11 +50,15 @@ export const TOOLTIP_SELECTOR_RULES: readonly SelectorRule[] = [
   { selector: '.poe2-itemPopup .poe2-runeMod .poe2-lc', mode: 'mod' },
   { selector: '.poe2-itemPopup .poe2-buildPlannerPanel__level', mode: 'mod' },
   { selector: '.poe2-itemPopup .poe2-buildPlannerPanel__levelLabel', mode: 'mod' },
+  { selector: '.poe2-itemPopup .poe2-buildPlannerPanel__levelValue', mode: 'mod' },
   { selector: '.poe2-itemPopup .poe2-buildPlannerPanel__notes', mode: 'mod' },
   { selector: '.poe2-gemPopup .poe2-category', mode: 'mod' },
   { selector: '.poe2-gemPopup .poe2-displayProperty .poe2-lc', mode: 'mod' },
   { selector: '.poe2-gemPopup .poe2-requirements .poe2-lc', mode: 'mod' },
   { selector: '.poe2-gemPopup .poe2-explicitMod .poe2-lc', mode: 'mod' },
+  { selector: '.poe2-gemPopup .poe2-qualityText', mode: 'mod' },
+  { selector: '.poe2-gemPopup .poe2-qualityMod .poe2-lc', mode: 'mod' },
+  { selector: '.poe2-subtitle', mode: 'mod' },
   { selector: '.poe2-lockNotice', mode: 'mod' },
 
   // General keyword / nested tooltip fallback inside .uitools-tooltip-frame
@@ -76,6 +80,7 @@ export const IN_PAGE_SELECTOR_RULES: readonly SelectorRule[] = [
   { selector: '.inline-layout_TooltipInline__atj3g > span:last-child', mode: 'name' },
   { selector: '[class*="skills-v2_name"] > div', mode: 'name' },
   { selector: '[class*="skills-v2_itemType"]', mode: 'mod' },
+  { selector: '[class*="skills-v2_gem__"]', mode: 'name' },
   { selector: '.poe2-stat-name', mode: 'auto' },
   { selector: '.poe2-stat-value', mode: 'auto' },
 ];
@@ -131,6 +136,42 @@ function preserveEdgeSpaces(raw: string, translated: string): string {
   const leading = /^\s*/.exec(raw)?.[0] ?? '';
   const trailing = /\s*$/.exec(raw)?.[0] ?? '';
   return `${leading}${translated}${trailing}`;
+}
+
+function readElementTextWithBreaks(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return (node as Text).data;
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return '';
+  }
+  const el = node as Element;
+  if (el.tagName === 'BR') {
+    return '\n';
+  }
+  let out = '';
+  for (const child of el.childNodes) {
+    out += readElementTextWithBreaks(child);
+  }
+  return out;
+}
+
+function appendTextWithBreaks(target: Node[], text: string): void {
+  if (!text) return;
+  if (!text.includes('\n')) {
+    target.push(document.createTextNode(text));
+    return;
+  }
+  const parts = text.split('\n');
+  for (let i = 0; i < parts.length; i++) {
+    if (i > 0) {
+      target.push(document.createElement('br'));
+    }
+    const part = parts[i];
+    if (part) {
+      target.push(document.createTextNode(part));
+    }
+  }
 }
 
 function collectDirectTextNodes(el: Element): Text[] {
@@ -659,7 +700,7 @@ export class DomTranslator {
     hadTitle: boolean,
     prevTitle: string | null,
   ): boolean {
-    const raw = el.textContent ?? '';
+    const raw = readElementTextWithBreaks(el);
     const norm = normalizeText(raw);
     if (!norm || !isTranslatableCandidate(norm)) {
       return false;
@@ -752,9 +793,7 @@ export class DomTranslator {
 
     for (const placement of placements) {
       if (placement.start > cursor) {
-        newNodes.push(
-          document.createTextNode(translated.slice(cursor, placement.start)),
-        );
+        appendTextWithBreaks(newNodes, translated.slice(cursor, placement.start));
       }
 
       const { candidate } = placement;
@@ -783,7 +822,7 @@ export class DomTranslator {
     }
 
     if (cursor < translated.length) {
-      newNodes.push(document.createTextNode(translated.slice(cursor)));
+      appendTextWithBreaks(newNodes, translated.slice(cursor));
     }
 
     el.replaceChildren(...newNodes);

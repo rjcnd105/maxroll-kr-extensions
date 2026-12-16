@@ -173,7 +173,105 @@ describe('Real poe2db.tw/kr/ dictionary end-to-end integration', () => {
     expect(translator.translateSync('Witch Spirit Skill Level 4', 'mod')).toBe(
       '위치 정신력 스킬 레벨 4',
     );
+    expect(translator.translateSync('Primal Skill', 'mod')).toBe('원시 스킬');
+    expect(translator.translateSync('Occult Skill', 'mod')).toBe('오컬트 스킬');
     expect(translator.translateSync('Bonded:', 'mod')).toBe('결속:');
+  });
+
+  it('translates skill gem, support gem, and Genesis Tree details from synced dictionary', () => {
+    const cases: Array<{
+      input: string;
+      mode: 'name' | 'mod' | 'description';
+      expectedSubstrings: string[];
+    }> = [
+      // Skill gem hover stats (Raging Spirits)
+      {
+        input: 'Minions from this skill convert 70% of Physical Damage to Fire Damage',
+        mode: 'mod',
+        expectedSubstrings: ['70%', '화염'],
+      },
+      {
+        input: 'Limit 10 Summoned Raging Spirits',
+        mode: 'mod',
+        expectedSubstrings: ['격노의 유령', '10'],
+      },
+      {
+        input: 'Fire Area Spells summon a Spirit per 1.5 metres of radius',
+        mode: 'mod',
+        expectedSubstrings: ['화염', '1.5'],
+      },
+      {
+        input: 'Projectiles from Fire Spells summon a Spirit on hit',
+        mode: 'mod',
+        expectedSubstrings: ['투사체', '유령'],
+      },
+      {
+        input: 'Maximum 2 Spirits summoned per Spell cast',
+        mode: 'mod',
+        expectedSubstrings: ['2', '소환'],
+      },
+      {
+        input: 'Spirit duration is 5 seconds',
+        mode: 'mod',
+        expectedSubstrings: ['5'],
+      },
+      {
+        input: 'Additional Effects From Quality:',
+        mode: 'mod',
+        expectedSubstrings: ['퀄리티'],
+      },
+      {
+        input: 'Skills can be managed in the Skills Panel.',
+        mode: 'description',
+        expectedSubstrings: ['스킬 창'],
+      },
+      // Support gem hover stats (Rapid Casting II)
+      {
+        input: 'Support Requirements: 5 Int',
+        mode: 'mod',
+        expectedSubstrings: ['보조 요구 사항', '지능', '5'],
+      },
+      {
+        input: 'Supported Skills have 20% increased Cast Speed',
+        mode: 'mod',
+        expectedSubstrings: ['시전 속도', '20%'],
+      },
+      {
+        input:
+          "Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple copies of the same Support Gem socketed at the same time.",
+        mode: 'description',
+        expectedSubstrings: ['보조 젬'],
+      },
+      { input: '60 to 79', mode: 'mod', expectedSubstrings: ['60~79'] },
+      // Genesis Tree nodes & stats
+      { input: 'Twisted Pursuit', mode: 'name', expectedSubstrings: ['뒤틀린 추구'] },
+      { input: 'Beyond the Body', mode: 'name', expectedSubstrings: ['육신 너머'] },
+      {
+        input: 'Birthed Items have 5% chance to be Stalking Belts',
+        mode: 'mod',
+        expectedSubstrings: ['5%', '허리띠'],
+      },
+      {
+        input: '10% Surpassing chance to Birth an additional Item',
+        mode: 'mod',
+        expectedSubstrings: ['10%', '산출'],
+      },
+      {
+        input:
+          'Modifiers on Birthed Items roll their values an additional 2 times, keeping the highest value',
+        mode: 'mod',
+        expectedSubstrings: ['2'],
+      },
+    ];
+
+    for (const c of cases) {
+      const out = translator.translateSync(c.input, c.mode);
+      expect(out, `Expected translation for "${c.input}"`).not.toBeNull();
+      expect(hasKorean(out!) || c.input === '60 to 79').toBe(true);
+      for (const sub of c.expectedSubstrings) {
+        expect(out, `Expected "${c.input}" -> "${out}" to contain "${sub}"`).toContain(sub);
+      }
+    }
   });
 
   it('keeps real-dictionary tooltip translation latency under 5ms cold and 1ms warm', () => {
