@@ -91,6 +91,8 @@ describe('DOM translator & route contracts', () => {
     expect(inPageMap.get('.poe2-base-item')).toBe('name');
     expect(inPageMap.get('.poe2-unique-item')).toBe('name');
     expect(inPageMap.get('.poe2-tag')).toBe('name');
+    expect(inPageMap.get('.poe2-keyword')).toBe('name');
+    expect(inPageMap.get('[class*="leveling-path_Step__name__"]')).toBe('name');
   });
 
   it('strictly restricts active route gating to /poe2 and /poe2/*', () => {

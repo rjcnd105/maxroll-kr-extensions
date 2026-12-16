@@ -13,7 +13,11 @@ const { fileURLToPath } = await import('node:url');
 const SCRIPT_DIR = import.meta.url.startsWith('file://')
   ? path.dirname(fileURLToPath(import.meta.url))
   : process.cwd();
-const REPO_ROOT = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(SCRIPT_DIR, '..');
+const REPO_ROOT = globalThis.__REPO_ROOT
+  ? path.resolve(globalThis.__REPO_ROOT)
+  : process.argv[2]
+    ? path.resolve(process.argv[2])
+    : path.resolve(SCRIPT_DIR, '..');
 const EXT_DIR = path.join(REPO_ROOT, '.output/chrome-mv3');
 const OUT_DIR = path.join(REPO_ROOT, 'docs/screenshots');
 const TASK_NAME = 'maxroll poe2 canonical screenshots';
@@ -114,9 +118,11 @@ try {
     }, { code: contentJs, dictsJson: dicts });
   }
 
-  async function savePng(p, filename) {
-    await sanitizePage(p);
-    await new Promise((r) => setTimeout(r, 150));
+  async function savePng(p, filename, skipSanitize = false) {
+    if (!skipSanitize) {
+      await sanitizePage(p);
+      await new Promise((r) => setTimeout(r, 150));
+    }
     const { data } = await p.cdp('Page.captureScreenshot', { format: 'png' });
     await fs.writeFile(path.join(OUT_DIR, filename), Buffer.from(data, 'base64'));
   }
@@ -185,7 +191,14 @@ try {
     const btn = Array.from(document.querySelectorAll('button')).find((b) => /passive/i.test(b.textContent || ''));
     if (btn) btn.click();
   });
-  await new Promise((r) => setTimeout(r, 1200));
+  await new Promise((r) => setTimeout(r, 1500));
+  await page.evaluate(() => {
+    const step = document.querySelector('[class*="leveling-path_Step__name__"]');
+    if (step) step.scrollIntoView({ block: 'center' });
+  });
+  await new Promise((r) => setTimeout(r, 500));
+  await sanitizePage(page);
+  await new Promise((r) => setTimeout(r, 200));
   const canvasRect = await page.evaluate(() => {
     const c = document.querySelector('canvas');
     if (!c) return null;
@@ -195,17 +208,22 @@ try {
   });
   if (canvasRect) {
     let done = false;
-    for (let dx = -160; dx <= 160 && !done; dx += 20) {
-      for (let dy = -160; dy <= 160 && !done; dy += 20) {
+    for (let dx = -200; dx <= 200 && !done; dx += 20) {
+      for (let dy = -180; dy <= 180 && !done; dy += 20) {
         await page.mouse.move(canvasRect.x + canvasRect.w / 2 + dx, canvasRect.y + canvasRect.h / 2 + dy);
-        await new Promise((r) => setTimeout(r, 140));
+        await new Promise((r) => setTimeout(r, 180));
         const ok = await page.evaluate(() => {
-          const pop = document.querySelector('.uitools-tooltip-frame .poe2-passivePopup');
-          if (!pop) return false;
+          const frame = document.querySelector('.uitools-tooltip-frame');
+          const pop = frame?.querySelector('.poe2-passivePopup');
+          if (!frame || !pop) return false;
+          const st = getComputedStyle(frame);
+          if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) < 0.5) return false;
+          const r = pop.getBoundingClientRect();
+          if (r.width < 80 || r.height < 40 || r.right <= 0 || r.bottom <= 0 || r.left >= 1280 || r.top >= 800) return false;
           return /[가-힣]/.test(pop.textContent || '') && pop.querySelectorAll('.poe2-explicitMod').length >= 2;
         });
         if (ok) {
-          await savePng(page, 'passive-tree-tooltip.png');
+          await savePng(page, 'passive-tree-tooltip.png', true);
           done = true;
         }
       }

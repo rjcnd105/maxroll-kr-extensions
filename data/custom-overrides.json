@@ -4,7 +4,10 @@
     "use from level": "사용 레벨",
     "[press alt to inspect]": "[Alt 키를 눌러 자세히 보기]",
     "required:": "필수:",
-    "optional:": "선택:"
+    "optional:": "선택:",
+    "spectre": "망령",
+    "raw destruction": "미가공된 파괴",
+    "power of the dead": "망자의 힘"
   },
   "terms": {},
   "exactLines": {

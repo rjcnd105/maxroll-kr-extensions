@@ -90,6 +90,8 @@ export const IN_PAGE_SELECTOR_RULES: readonly SelectorRule[] = [
   { selector: '.poe2-base-item', mode: 'name' },
   { selector: '.poe2-unique-item', mode: 'name' },
   { selector: '.poe2-tag', mode: 'name' },
+  { selector: '.poe2-keyword', mode: 'name' },
+  { selector: '[class*="leveling-path_Step__name__"]', mode: 'name' },
   { selector: '[class*="inline-layout_TooltipInline__"] > span:last-child', mode: 'name' },
   { selector: '[class*="skills-v2_name"] > div', mode: 'name' },
   { selector: '[class*="skills-v2_itemType"]', mode: 'mod' },
